@@ -2,6 +2,8 @@ package io.github.aaron_gh.guestdroid;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.format.Formatter;
 import android.view.View;
@@ -14,9 +16,12 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Android versions: Google's arm64 system images, installed or available. */
 public class VersionsActivity extends Activity implements InstallService.Listener {
@@ -24,6 +29,33 @@ public class VersionsActivity extends Activity implements InstallService.Listene
     private TextView status;
     private ProgressBar bar;
     private Button cancel;
+    private Button cancelData;
+    private volatile boolean cancelDataOperation;
+    private String pendingVersionId;
+    private String pendingVersionDescription;
+    private static final int REQUEST_CREATE_BACKUP = 2001;
+    private static final int REQUEST_OPEN_BACKUP = 2002;
+
+    private static final GuestDataBackup.FileMode GUEST_FILE_MODE = new GuestDataBackup.FileMode() {
+        @Override
+        public int readMode(File file) throws IOException {
+            try {
+                return android.system.Os.lstat(file.getAbsolutePath()).st_mode & 0777;
+            } catch (android.system.ErrnoException e) {
+                throw new IOException("Cannot read guest file permissions.", e);
+            }
+        }
+
+        @Override
+        public void writeMode(File file, int mode) throws IOException {
+            try {
+                android.system.Os.chmod(file.getAbsolutePath(), mode & 0777);
+            } catch (android.system.ErrnoException e) {
+                throw new IOException("Cannot restore guest file permissions.", e);
+            }
+        }
+    };
+
     private List<Catalog.Release> releases = new ArrayList<>();
 
     @Override
@@ -48,6 +80,15 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         cancel.setOnClickListener(v -> startService(new android.content.Intent(this, InstallService.class)
                 .setAction(InstallService.ACTION_CANCEL)));
         root.addView(cancel);
+
+        cancelData = new Button(this);
+        cancelData.setText(R.string.cancel_data_operation);
+        cancelData.setVisibility(View.GONE);
+        cancelData.setOnClickListener(v -> {
+            cancelDataOperation = true;
+            status.setText(R.string.data_operation_cancelling);
+        });
+        root.addView(cancelData);
 
         TextView free = new TextView(this);
         free.setText(getString(R.string.free_storage,
@@ -174,7 +215,12 @@ public class VersionsActivity extends Activity implements InstallService.Listene
     }
 
     private void installedActions(String id, String description) {
-        String[] items = { getString(R.string.use_version), getString(R.string.delete_version) };
+        String[] items = {
+                getString(R.string.use_version),
+                getString(R.string.backup_guest_data),
+                getString(R.string.restore_guest_data),
+                getString(R.string.delete_version)
+        };
         new AlertDialog.Builder(this)
                 .setTitle(description)
                 .setItems(items, (d, which) -> {
@@ -182,11 +228,168 @@ public class VersionsActivity extends Activity implements InstallService.Listene
                         Guests.select(this, id);
                         status.setText(getString(R.string.version_chosen, description));
                         refresh();
+                    } else if (which == 1) {
+                        requestBackup(id, description);
+                    } else if (which == 2) {
+                        requestRestore(id, description);
                     } else {
                         confirmDelete(id, description);
                     }
                 })
                 .show();
+    }
+
+    private boolean guestStoppedForDataOperation() {
+        GuestService.State state = GuestService.state();
+        if (state == GuestService.State.RUNNING || state == GuestService.State.STARTING) {
+            status.setText(R.string.stop_guest_before_data_operation);
+            return false;
+        }
+        return true;
+    }
+
+    private void requestBackup(String id, String description) {
+        if (!guestStoppedForDataOperation()) return;
+        pendingVersionId = id;
+        pendingVersionDescription = description;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, "GuestDroid-" + id + "-data.gdbackup.zip");
+        try {
+            startActivityForResult(intent, REQUEST_CREATE_BACKUP);
+        } catch (android.content.ActivityNotFoundException e) {
+            status.setText(R.string.no_document_picker);
+        }
+    }
+
+    private void requestRestore(String id, String description) {
+        if (!guestStoppedForDataOperation()) return;
+        pendingVersionId = id;
+        pendingVersionDescription = description;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        try {
+            startActivityForResult(intent, REQUEST_OPEN_BACKUP);
+        } catch (android.content.ActivityNotFoundException e) {
+            status.setText(R.string.no_document_picker);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        String id = pendingVersionId;
+        String description = pendingVersionDescription;
+        if (id == null || description == null) return;
+        if (requestCode == REQUEST_CREATE_BACKUP) {
+            createBackup(uri, id, description);
+        } else if (requestCode == REQUEST_OPEN_BACKUP) {
+            new AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.restore_title, description))
+                    .setMessage(R.string.restore_warning)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.restore_guest_data, (dialog, which) -> restoreBackup(uri, id, description))
+                    .show();
+        }
+    }
+
+    private GuestDataBackup.Progress dataProgress(String operation) {
+        AtomicLong lastAnnounced = new AtomicLong(0);
+        return new GuestDataBackup.Progress() {
+            @Override
+            public boolean isCancelled() {
+                return cancelDataOperation;
+            }
+
+            @Override
+            public void onProgress(String message, long completedBytes, int entries) {
+                long previous = lastAnnounced.get();
+                if (completedBytes - previous < 16L * 1024 * 1024 && entries % 50 != 0) return;
+                if (!lastAnnounced.compareAndSet(previous, completedBytes)) return;
+                String announcement = getString(R.string.data_operation_progress, operation,
+                        Formatter.formatFileSize(VersionsActivity.this, completedBytes), entries);
+                runOnUiThread(() -> status.setText(announcement));
+            }
+        };
+    }
+
+    private void beginDataOperation(String message) {
+        cancelDataOperation = false;
+        status.setText(message);
+        cancelData.setVisibility(View.VISIBLE);
+    }
+
+    private void finishDataOperation(String message) {
+        status.setText(message);
+        cancelData.setVisibility(View.GONE);
+    }
+
+    private void createBackup(Uri uri, String id, String description) {
+        if (!guestStoppedForDataOperation()) return;
+        File home = GuestService.guestHome(this);
+        File versionDirectory = Installer.versionDir(home, id);
+        File root = Installer.rootfs(home, id);
+        String apiLevel = Installer.info(home, id).getProperty("apiLevel");
+        File dataDirectory = root == null ? null : new File(root, "data");
+        if (dataDirectory == null || !dataDirectory.isDirectory() || apiLevel == null) {
+            status.setText(R.string.guest_data_not_found);
+            return;
+        }
+        beginDataOperation(getString(R.string.backup_starting, description));
+        new Thread(() -> {
+            try {
+                OutputStream out = getContentResolver().openOutputStream(uri, "w");
+                if (out == null) throw new IOException("The selected backup location could not be opened.");
+                GuestDataBackup.Summary summary = GuestDataBackup.createBackup(
+                        dataDirectory, id, apiLevel, out, GUEST_FILE_MODE, dataProgress("Backing up"));
+                runOnUiThread(() -> finishDataOperation(getString(R.string.backup_done,
+                        description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
+            } catch (IOException | RuntimeException e) {
+                try {
+                    android.provider.DocumentsContract.deleteDocument(getContentResolver(), uri);
+                } catch (Exception ignored) {
+                }
+                String message = "Operation cancelled.".equals(e.getMessage())
+                        ? getString(R.string.data_operation_cancelled)
+                        : getString(R.string.data_operation_failed, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                runOnUiThread(() -> finishDataOperation(message));
+            } finally {
+                runOnUiThread(() -> cancelData.setVisibility(View.GONE));
+            }
+        }, "GuestDataBackup").start();
+    }
+
+    private void restoreBackup(Uri uri, String id, String description) {
+        if (!guestStoppedForDataOperation()) return;
+        File home = GuestService.guestHome(this);
+        File versionDirectory = Installer.versionDir(home, id);
+        String apiLevel = Installer.info(home, id).getProperty("apiLevel");
+        if (apiLevel == null || !Installer.installed(home, id)) {
+            status.setText(R.string.guest_data_not_found);
+            return;
+        }
+        beginDataOperation(getString(R.string.restore_starting, description));
+        new Thread(() -> {
+            try {
+                InputStream in = getContentResolver().openInputStream(uri);
+                if (in == null) throw new IOException("The selected backup file could not be opened.");
+                GuestDataBackup.Summary summary = GuestDataBackup.restoreBackup(
+                        in, versionDirectory, id, apiLevel, GUEST_FILE_MODE, dataProgress("Restoring"));
+                runOnUiThread(() -> finishDataOperation(getString(R.string.restore_done,
+                        description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
+            } catch (IOException | RuntimeException e) {
+                String message = "Operation cancelled.".equals(e.getMessage())
+                        ? getString(R.string.data_operation_cancelled)
+                        : getString(R.string.data_operation_failed, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                runOnUiThread(() -> finishDataOperation(message));
+            } finally {
+                runOnUiThread(() -> cancelData.setVisibility(View.GONE));
+            }
+        }, "GuestDataRestore").start();
     }
 
     private void confirmDelete(String id, String description) {
