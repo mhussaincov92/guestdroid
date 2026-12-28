@@ -215,6 +215,10 @@ public class GuestService extends Service {
 
     /** Prepares the root filesystem and starts gd-run.sh (worker thread). */
     private Process launch(File root, String display, int density, String lib) throws IOException, InterruptedException {
+        if (GuestDataBackup.isOperationInProgress()) {
+            throw new IOException("A guest-data backup or restore is in progress. Wait until it finishes before starting the guest.");
+        }
+        GuestDataBackup.recoverInterruptedRestore(root.getParentFile());
         File home = guestHome(this);
         new File(home, "guest.log").delete(); // a failed start leaves no older guest's log behind
         installGuestFiles(new File(root, ".gd"));
