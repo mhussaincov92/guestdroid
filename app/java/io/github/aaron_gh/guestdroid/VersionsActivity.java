@@ -47,6 +47,24 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         }
 
         @Override
+        public String readLink(File file) throws IOException {
+            try {
+                return android.system.Os.readlink(file.getAbsolutePath());
+            } catch (android.system.ErrnoException e) {
+                throw new IOException("Cannot read a guest symbolic link.", e);
+            }
+        }
+
+        @Override
+        public void createLink(String target, File file) throws IOException {
+            try {
+                android.system.Os.symlink(target, file.getAbsolutePath());
+            } catch (android.system.ErrnoException e) {
+                throw new IOException("Cannot restore a guest symbolic link.", e);
+            }
+        }
+
+        @Override
         public void writeMode(File file, int mode) throws IOException {
             try {
                 android.system.Os.chmod(file.getAbsolutePath(), mode & 0777);
