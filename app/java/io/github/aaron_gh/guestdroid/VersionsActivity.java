@@ -31,6 +31,7 @@ public class VersionsActivity extends Activity implements InstallService.Listene
     private Button cancel;
     private Button cancelData;
     private volatile boolean cancelDataOperation;
+    private volatile boolean dataOperationRunning;
     private String pendingVersionId;
     private String pendingVersionDescription;
     private static final int REQUEST_CREATE_BACKUP = 2001;
@@ -258,6 +259,10 @@ public class VersionsActivity extends Activity implements InstallService.Listene
     }
 
     private boolean guestStoppedForDataOperation() {
+        if (dataOperationRunning) {
+            status.setText(R.string.data_operation_already_running);
+            return false;
+        }
         GuestService.State state = GuestService.state();
         if (state == GuestService.State.RUNNING || state == GuestService.State.STARTING) {
             status.setText(R.string.stop_guest_before_data_operation);
@@ -336,12 +341,14 @@ public class VersionsActivity extends Activity implements InstallService.Listene
     }
 
     private void beginDataOperation(String message) {
+        dataOperationRunning = true;
         cancelDataOperation = false;
         status.setText(message);
         cancelData.setVisibility(View.VISIBLE);
     }
 
     private void finishDataOperation(String message) {
+        dataOperationRunning = false;
         status.setText(message);
         cancelData.setVisibility(View.GONE);
     }
