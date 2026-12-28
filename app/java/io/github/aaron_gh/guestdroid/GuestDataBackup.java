@@ -32,7 +32,7 @@ import java.util.zip.ZipOutputStream;
  * after every entry and SHA-256 digest has been checked.
  */
 final class GuestDataBackup {
-    static final int FORMAT_VERSION = 1;
+    static final int FORMAT_VERSION = 2;
     private static final String MANIFEST = "META-INF/guestdroid-backup.properties";
     private static final int MAX_ENTRIES = 100000;
     private static final int MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
@@ -132,19 +132,19 @@ final class GuestDataBackup {
     private GuestDataBackup() {
     }
 
-    static Summary createBackup(File dataDirectory, String versionId, String apiLevel,
+    static Summary createBackup(File dataDirectory, String versionId, String apiLevel, String imageSha1,
             OutputStream destination, FileMode fileMode, Progress progress) throws IOException {
         beginOperation();
         try {
-            return createBackupInternal(dataDirectory, versionId, apiLevel, destination, fileMode, progress);
+            return createBackupInternal(dataDirectory, versionId, apiLevel, imageSha1, destination, fileMode, progress);
         } finally {
             endOperation();
         }
     }
 
-    private static Summary createBackupInternal(File dataDirectory, String versionId, String apiLevel,
+    private static Summary createBackupInternal(File dataDirectory, String versionId, String apiLevel, String imageSha1,
             OutputStream destination, FileMode fileMode, Progress progress) throws IOException {
-        requireIdentity(versionId, apiLevel);
+        requireIdentity(versionId, apiLevel, imageSha1);
         if (destination == null || fileMode == null) throw new IOException("Backup destination is unavailable.");
         File root = dataDirectory.getCanonicalFile();
         if (!root.isDirectory() || java.nio.file.Files.isSymbolicLink(dataDirectory.toPath())) {
@@ -161,6 +161,7 @@ final class GuestDataBackup {
             manifest.setProperty("format", Integer.toString(FORMAT_VERSION));
             manifest.setProperty("version_id", versionId);
             manifest.setProperty("api_level", apiLevel);
+            manifest.setProperty("image_sha1", imageSha1);
             manifest.setProperty("entry_count", Integer.toString(records.size()));
             manifest.setProperty("total_bytes", Long.toString(total[0]));
             for (int i = 0; i < records.size(); i++) {
@@ -253,18 +254,18 @@ final class GuestDataBackup {
     }
 
     static Summary restoreBackup(InputStream source, File versionDirectory, String versionId, String apiLevel,
-            FileMode fileMode, Progress progress) throws IOException {
+            String imageSha1, FileMode fileMode, Progress progress) throws IOException {
         beginOperation();
         try {
-            return restoreBackupInternal(source, versionDirectory, versionId, apiLevel, fileMode, progress);
+            return restoreBackupInternal(source, versionDirectory, versionId, apiLevel, imageSha1, fileMode, progress);
         } finally {
             endOperation();
         }
     }
 
     private static Summary restoreBackupInternal(InputStream source, File versionDirectory, String versionId,
-            String apiLevel, FileMode fileMode, Progress progress) throws IOException {
-        requireIdentity(versionId, apiLevel);
+            String apiLevel, String imageSha1, FileMode fileMode, Progress progress) throws IOException {
+        requireIdentity(versionId, apiLevel, imageSha1);
         if (source == null || fileMode == null) throw new IOException("Backup file is unavailable.");
         recoverInterruptedRestore(versionDirectory);
 
@@ -329,7 +330,7 @@ final class GuestDataBackup {
                 zip.closeEntry();
             }
             if (manifest == null) throw new IOException("This is not a GuestDroid backup: its manifest is missing.");
-            List<EntryRecord> records = readAndValidateManifest(manifest, versionId, apiLevel, actual, total);
+            List<EntryRecord> records = readAndValidateManifest(manifest, versionId, apiLevel, imageSha1, actual, total);
             applyMetadata(staging, records, fileMode);
             File oldData = new File(rootfs, PREVIOUS_NAME);
             File currentData = new File(rootfs, "data");
@@ -368,12 +369,13 @@ final class GuestDataBackup {
     }
 
     private static List<EntryRecord> readAndValidateManifest(Properties p, String versionId, String apiLevel,
-            List<ActualEntry> actual, long total) throws IOException {
+            String imageSha1, List<ActualEntry> actual, long total) throws IOException {
         if (!Integer.toString(FORMAT_VERSION).equals(p.getProperty("format"))) {
             throw new IOException("This backup format is not supported.");
         }
-        if (!versionId.equals(p.getProperty("version_id")) || !apiLevel.equals(p.getProperty("api_level"))) {
-            throw new IOException("This backup belongs to a different Android image or version.");
+        if (!versionId.equals(p.getProperty("version_id")) || !apiLevel.equals(p.getProperty("api_level"))
+                || !imageSha1.equals(p.getProperty("image_sha1"))) {
+            throw new IOException("This backup belongs to a different Android image revision or version.");
         }
         int count = parseInt(p.getProperty("entry_count"), "entry count");
         long expectedTotal = parseLong(p.getProperty("total_bytes"), "total byte count");
@@ -546,9 +548,10 @@ final class GuestDataBackup {
         }
     }
 
-    private static void requireIdentity(String versionId, String apiLevel) throws IOException {
-        if (versionId == null || versionId.isEmpty() || apiLevel == null || apiLevel.isEmpty()) {
-            throw new IOException("The installed Android version could not be identified.");
+    private static void requireIdentity(String versionId, String apiLevel, String imageSha1) throws IOException {
+        if (versionId == null || versionId.isEmpty() || apiLevel == null || apiLevel.isEmpty()
+                || imageSha1 == null || !imageSha1.matches("[0-9a-f]{40}")) {
+            throw new IOException("The exact installed Android image could not be identified.");
         }
     }
 
