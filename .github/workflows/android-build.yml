@@ -80,7 +80,7 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
 
-      - name: Build legacy TalkBack guest component with visible diagnostics
+      - name: Build legacy TalkBack guest component (portable build diagnostics)
         run: sh -x guestapp/talkback5/build.sh "$GITHUB_WORKSPACE/build/talkback5"
 
       - name: Build GuestDroid APK
