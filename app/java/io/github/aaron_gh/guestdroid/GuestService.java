@@ -270,7 +270,16 @@ public class GuestService extends Service {
         }
         if (stopping) {
             started.destroy();
-            GuestDataBackup.endGuestSession();
+            Thread stoppedDuringStart = new Thread(() -> {
+                try {
+                    started.waitFor();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    GuestDataBackup.endGuestSession();
+                }
+            }, "GuestStoppedDuringStart");
+            stoppedDuringStart.start();
             return;
         }
         process = started;
