@@ -4,7 +4,7 @@ GuestDroid vendors Android build adaptations based on DroidNative's Android-host
 VirGL implementation. Source projects remain separately licensed.
 
 Pinned inputs:
-- virglrenderer 1.3.0, SHA-256 `56170f8caa1bb642a2624b649e3bcca095ec2834814e5c308efc8a85a709e4ce`
+- virglrenderer 1.3.0 from the plain `1.3.0` GitLab tag, SHA-256 `065bc56e89e6f631f96101cd62eba0748e48eb888b434edc86e89d05395e76f3` (Buildroot's published package hash and source URL: https://gitlab.freedesktop.org/virgl/virglrenderer/-/archive/1.3.0/virglrenderer-1.3.0.tar.gz; see Buildroot's 16 May 2026 package submission).
 - libepoxy 1.5.10, SHA-256 `a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15`
 - Android NDK 27.3.13750724, ARM64, API 31.
 

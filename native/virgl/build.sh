@@ -18,7 +18,7 @@ strip="$tc/llvm-strip"
 cache="$root/build/virgl-src"
 out="$root/build/virgl"
 prefix="$out/prefix"
-virgl_src="$cache/virglrenderer-virglrenderer-1.3.0"
+virgl_src="$cache/virglrenderer-1.3.0"
 epoxy_src="$cache/libepoxy-1.5.10"
 bdir="$out/build"
 mkdir -p "$cache" "$out" "$prefix"
@@ -39,8 +39,8 @@ fetch_tarball() {
 }
 
 fetch_tarball \
-    "https://gitlab.freedesktop.org/virgl/virglrenderer/-/archive/virglrenderer-1.3.0/virglrenderer-virglrenderer-1.3.0.tar.gz" \
-    "56170f8caa1bb642a2624b649e3bcca095ec2834814e5c308efc8a85a709e4ce" "$virgl_src"
+    "https://gitlab.freedesktop.org/virgl/virglrenderer/-/archive/1.3.0/virglrenderer-1.3.0.tar.gz" \
+    "065bc56e89e6f631f96101cd62eba0748e48eb888b434edc86e89d05395e76f3" "$virgl_src"
 fetch_tarball \
     "https://github.com/anholt/libepoxy/archive/refs/tags/1.5.10.tar.gz" \
     "a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15" "$epoxy_src"
