@@ -342,12 +342,13 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         beginDataOperation(getString(R.string.backup_starting, description));
         new Thread(() -> {
             try {
-                OutputStream out = getContentResolver().openOutputStream(uri, "w");
-                if (out == null) throw new IOException("The selected backup location could not be opened.");
-                GuestDataBackup.Summary summary = GuestDataBackup.createBackup(
-                        dataDirectory, id, apiLevel, out, GUEST_FILE_MODE, dataProgress("Backing up"));
-                runOnUiThread(() -> finishDataOperation(getString(R.string.backup_done,
-                        description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+                    if (out == null) throw new IOException("The selected backup location could not be opened.");
+                    GuestDataBackup.Summary summary = GuestDataBackup.createBackup(
+                            dataDirectory, id, apiLevel, out, GUEST_FILE_MODE, dataProgress("Backing up"));
+                    runOnUiThread(() -> finishDataOperation(getString(R.string.backup_done,
+                            description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
+                }
             } catch (IOException | RuntimeException e) {
                 try {
                     android.provider.DocumentsContract.deleteDocument(getContentResolver(), uri);
@@ -375,12 +376,13 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         beginDataOperation(getString(R.string.restore_starting, description));
         new Thread(() -> {
             try {
-                InputStream in = getContentResolver().openInputStream(uri);
-                if (in == null) throw new IOException("The selected backup file could not be opened.");
-                GuestDataBackup.Summary summary = GuestDataBackup.restoreBackup(
-                        in, versionDirectory, id, apiLevel, GUEST_FILE_MODE, dataProgress("Restoring"));
-                runOnUiThread(() -> finishDataOperation(getString(R.string.restore_done,
-                        description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IOException("The selected backup file could not be opened.");
+                    GuestDataBackup.Summary summary = GuestDataBackup.restoreBackup(
+                            in, versionDirectory, id, apiLevel, GUEST_FILE_MODE, dataProgress("Restoring"));
+                    runOnUiThread(() -> finishDataOperation(getString(R.string.restore_done,
+                            description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
+                }
             } catch (IOException | RuntimeException e) {
                 String message = "Operation cancelled.".equals(e.getMessage())
                         ? getString(R.string.data_operation_cancelled)
