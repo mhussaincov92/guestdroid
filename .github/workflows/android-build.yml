@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/guestdroid-build-ci
+      - feature/guestdroid-accessibility-backup
   pull_request:
     branches:
       - main
