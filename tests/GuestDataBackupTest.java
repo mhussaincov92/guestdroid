@@ -12,11 +12,15 @@ import java.util.zip.ZipOutputStream;
 /** Small host-JVM regression tests for the archive format; no Android SDK or JUnit required. */
 public final class GuestDataBackupTest {
     private static final GuestDataBackup.FileMode MODES = new GuestDataBackup.FileMode() {
-        @Override public int readMode(File file) { return file.isDirectory() ? 0755 : 0644; }
+        @Override public int readMode(File file) { return Files.isSymbolicLink(file.toPath()) ? 0777 : file.isDirectory() ? 0755 : 0644; }
+        @Override public String readLink(File file) throws IOException { return Files.readSymbolicLink(file.toPath()).toString(); }
         @Override public void writeMode(File file, int mode) {
             file.setReadable((mode & 0444) != 0, false);
             file.setWritable((mode & 0222) != 0, false);
             file.setExecutable((mode & 0111) != 0, false);
+        }
+        @Override public void createLink(String target, File file) throws IOException {
+            Files.createSymbolicLink(file.toPath(), java.nio.file.Paths.get(target));
         }
     };
 
@@ -39,6 +43,8 @@ public final class GuestDataBackupTest {
             write(new File(data, "system/users/0.xml"), "guest settings");
             write(new File(data, "media/Download/hello.txt"), "hello guest");
             new File(data, "media/empty-folder").mkdirs();
+            new File(data, "user/0").mkdirs();
+            Files.createSymbolicLink(new File(data, "data").toPath(), java.nio.file.Paths.get("user/0"));
 
             ByteArrayOutputStream archive = new ByteArrayOutputStream();
             GuestDataBackup.Summary created = GuestDataBackup.createBackup(
@@ -57,6 +63,10 @@ public final class GuestDataBackupTest {
                     "restore did not recover shared storage");
             check(new File(data, "media/empty-folder").isDirectory(),
                     "restore did not recover an empty directory");
+            check(Files.isSymbolicLink(new File(data, "data").toPath()),
+                    "restore did not recreate the data compatibility symlink");
+            check("user/0".equals(Files.readSymbolicLink(new File(data, "data").toPath()).toString()),
+                    "restore changed the symbolic link target");
         } finally {
             delete(temp);
         }
@@ -179,7 +189,11 @@ public final class GuestDataBackupTest {
     }
 
     private static void delete(File file) throws IOException {
-        if (!file.exists()) return;
+        if (!file.exists() && !Files.isSymbolicLink(file.toPath())) return;
+        if (Files.isSymbolicLink(file.toPath())) {
+            Files.delete(file.toPath());
+            return;
+        }
         if (file.isDirectory()) {
             File[] children = file.listFiles();
             if (children != null) for (File child : children) delete(child);
