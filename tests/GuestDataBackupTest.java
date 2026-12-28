@@ -168,6 +168,14 @@ public final class GuestDataBackupTest {
             check(rejected, "backup was allowed while the guest session was active");
             GuestDataBackup.createBackup(data, "android-31-default", "31", IMAGE_SHA1,
                     new ByteArrayOutputStream(), MODES, null);
+
+            GuestDataBackup.beginOperation();
+            try {
+                check(!GuestDataBackup.beginGuestSession(),
+                        "guest startup was allowed while a backup operation was active");
+            } finally {
+                GuestDataBackup.endOperation();
+            }
         } finally {
             delete(temp);
         }
