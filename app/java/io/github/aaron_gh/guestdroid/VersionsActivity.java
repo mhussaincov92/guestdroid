@@ -358,9 +358,12 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         File home = GuestService.guestHome(this);
         File versionDirectory = Installer.versionDir(home, id);
         File root = Installer.rootfs(home, id);
-        String apiLevel = Installer.info(home, id).getProperty("apiLevel");
+        Properties installedInfo = Installer.info(home, id);
+        String apiLevel = installedInfo.getProperty("apiLevel");
+        String imageSha1 = installedInfo.getProperty("sha1");
         File dataDirectory = root == null ? null : new File(root, "data");
-        if (dataDirectory == null || !dataDirectory.isDirectory() || apiLevel == null) {
+        if (dataDirectory == null || !dataDirectory.isDirectory() || apiLevel == null
+                || imageSha1 == null || !imageSha1.matches("[0-9a-f]{40}")) {
             status.setText(R.string.guest_data_not_found);
             return;
         }
@@ -370,7 +373,7 @@ public class VersionsActivity extends Activity implements InstallService.Listene
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
                     if (out == null) throw new IOException("The selected backup location could not be opened.");
                     GuestDataBackup.Summary summary = GuestDataBackup.createBackup(
-                            dataDirectory, id, apiLevel, out, GUEST_FILE_MODE, dataProgress("Backing up"));
+                            dataDirectory, id, apiLevel, imageSha1, out, GUEST_FILE_MODE, dataProgress("Backing up"));
                     runOnUiThread(() -> finishDataOperation(getString(R.string.backup_done,
                             description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
                 }
@@ -393,8 +396,10 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         if (!guestStoppedForDataOperation()) return;
         File home = GuestService.guestHome(this);
         File versionDirectory = Installer.versionDir(home, id);
-        String apiLevel = Installer.info(home, id).getProperty("apiLevel");
-        if (apiLevel == null || !Installer.installed(home, id)) {
+        Properties installedInfo = Installer.info(home, id);
+        String apiLevel = installedInfo.getProperty("apiLevel");
+        String imageSha1 = installedInfo.getProperty("sha1");
+        if (apiLevel == null || imageSha1 == null || !imageSha1.matches("[0-9a-f]{40}") || !Installer.installed(home, id)) {
             status.setText(R.string.guest_data_not_found);
             return;
         }
@@ -404,7 +409,7 @@ public class VersionsActivity extends Activity implements InstallService.Listene
                 try (InputStream in = getContentResolver().openInputStream(uri)) {
                     if (in == null) throw new IOException("The selected backup file could not be opened.");
                     GuestDataBackup.Summary summary = GuestDataBackup.restoreBackup(
-                            in, versionDirectory, id, apiLevel, GUEST_FILE_MODE, dataProgress("Restoring"));
+                            in, versionDirectory, id, apiLevel, imageSha1, GUEST_FILE_MODE, dataProgress("Restoring"));
                     runOnUiThread(() -> finishDataOperation(getString(R.string.restore_done,
                             description, Formatter.formatFileSize(this, summary.bytes), summary.entries)));
                 }
