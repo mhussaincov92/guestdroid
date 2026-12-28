@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -42,16 +41,32 @@ final class GuestDataBackup {
     private static final String STAGING_NAME = ".guestdroid-restore";
     private static final String JOURNAL_NAME = ".guestdroid-restore-in-progress";
     private static final String PREVIOUS_NAME = "data.guestdroid-previous";
-    private static final AtomicBoolean OPERATION_IN_PROGRESS = new AtomicBoolean();
+    private static boolean operationInProgress;
+    private static boolean guestSessionActive;
 
-    static boolean isOperationInProgress() {
-        return OPERATION_IN_PROGRESS.get();
+    static synchronized boolean isOperationInProgress() {
+        return operationInProgress;
     }
 
-    private static void beginOperation() throws IOException {
-        if (!OPERATION_IN_PROGRESS.compareAndSet(false, true)) {
-            throw new IOException("Another guest-data operation is already running.");
+    static synchronized boolean beginGuestSession() {
+        if (operationInProgress || guestSessionActive) return false;
+        guestSessionActive = true;
+        return true;
+    }
+
+    static synchronized void endGuestSession() {
+        guestSessionActive = false;
+    }
+
+    private static synchronized void beginOperation() throws IOException {
+        if (operationInProgress || guestSessionActive) {
+            throw new IOException("Stop the guest before backing up or restoring its data.");
         }
+        operationInProgress = true;
+    }
+
+    private static synchronized void endOperation() {
+        operationInProgress = false;
     }
 
     interface FileMode {
@@ -117,7 +132,7 @@ final class GuestDataBackup {
         try {
             return createBackupInternal(dataDirectory, versionId, apiLevel, destination, fileMode, progress);
         } finally {
-            OPERATION_IN_PROGRESS.set(false);
+            endOperation();
         }
     }
 
@@ -222,7 +237,7 @@ final class GuestDataBackup {
         try {
             return restoreBackupInternal(source, versionDirectory, versionId, apiLevel, fileMode, progress);
         } finally {
-            OPERATION_IN_PROGRESS.set(false);
+            endOperation();
         }
     }
 
