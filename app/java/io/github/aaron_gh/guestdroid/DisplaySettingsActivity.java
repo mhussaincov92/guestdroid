@@ -16,6 +16,8 @@ import android.widget.TextView;
 public final class DisplaySettingsActivity extends Activity {
     private int selectedPercent = GuestDisplayProfile.DEFAULT_SCALE_PERCENT;
     private TextView status;
+    private TextView guestGraphicsStatus;
+    private Button guestGraphicsProbeButton;
     private TextView rendererServiceStatus;
     private SharedPreferences rendererPreferences;
     private final SharedPreferences.OnSharedPreferenceChangeListener rendererPreferenceListener =
@@ -77,6 +79,28 @@ public final class DisplaySettingsActivity extends Activity {
         TextView rendererStatus = new TextView(this);
         rendererStatus.setText(R.string.display_renderer_status);
         content.addView(rendererStatus);
+
+        TextView guestGraphicsHeading = new TextView(this);
+        guestGraphicsHeading.setText(R.string.display_guest_graphics_heading);
+        guestGraphicsHeading.setTextSize(20);
+        guestGraphicsHeading.setAccessibilityHeading(true);
+        guestGraphicsHeading.setPadding(0, pad, 0, pad / 2);
+        content.addView(guestGraphicsHeading);
+
+        TextView guestGraphicsExplanation = new TextView(this);
+        guestGraphicsExplanation.setText(R.string.display_guest_graphics_description);
+        content.addView(guestGraphicsExplanation);
+
+        guestGraphicsProbeButton = new Button(this);
+        guestGraphicsProbeButton.setText(R.string.display_guest_graphics_probe);
+        guestGraphicsProbeButton.setOnClickListener(v -> inspectGuestGraphics());
+        content.addView(guestGraphicsProbeButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        guestGraphicsStatus = new TextView(this);
+        guestGraphicsStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        guestGraphicsStatus.setPadding(0, pad / 2, 0, pad / 2);
+        content.addView(guestGraphicsStatus);
 
         TextView serviceExplanation = new TextView(this);
         serviceExplanation.setText(R.string.display_gpu_service_description);
@@ -162,6 +186,18 @@ public final class DisplaySettingsActivity extends Activity {
         String message = rendererPreferences.getString(VirglRendererService.KEY_MESSAGE, null);
         rendererServiceStatus.setText(message == null
                 ? R.string.display_gpu_service_stopped : message);
+    }
+
+    private void inspectGuestGraphics() {
+        guestGraphicsProbeButton.setEnabled(false);
+        guestGraphicsStatus.setText(R.string.display_guest_graphics_checking);
+        new Thread(() -> {
+            String report = GuestGraphicsDiagnostics.inspect(this);
+            runOnUiThread(() -> {
+                guestGraphicsProbeButton.setEnabled(true);
+                guestGraphicsStatus.setText(report);
+            });
+        }, "GuestDroidGraphicsInspector").start();
     }
 
     private void checkPhoneGpu() {
