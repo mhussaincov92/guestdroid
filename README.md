@@ -16,6 +16,8 @@ GuestDroid is in development. Features and behavior may change.
 - Shared storage: each guest's internal shared storage appears in the Files app.
 - USB devices attached to the phone, with your permission. This feature has not been tested with real hardware.
 - A screen reader in each guest: TalkBack 5 on Android 7.0 and 7.1, and Backtalk on Android 8.1 and later.
+- A labelled screen-reader action for opening the host-side Guest Menu while a guest runs.
+- Data-only backup and restore for each installed guest, with integrity checks and version matching.
 - 16 KB page alignment for all native code.
 
 ## Requirements
@@ -44,7 +46,9 @@ The first start of a version takes longer than later starts, because the guest s
 
 ### Guest Menu
 
-The Guest Menu contains actions that the guest has no button for:
+The Guest Menu contains actions that the guest has no button for. A screen reader can open it by focusing the guest display and invoking the **Open Guest Menu** accessibility action. The same action is available from the GuestDroid notification; holding volume down remains a physical-key fallback.
+
+The menu contains:
 
 - Back, Home and Recent Apps
 - Notifications and Quick Settings
@@ -58,7 +62,13 @@ While a guest runs, the volume buttons change the guest's volume. Press and hold
 
 ### Screen readers
 
-GuestDroid installs a screen reader in each guest and turns it on. While a guest runs, the guest display supports SandFly direct touch, so touches go to the guest's own screen reader.
+GuestDroid installs a screen reader in each guest and turns it on. While a guest runs, the guest display supports SandFly direct touch, so touches go to the guest's own screen reader. The host-side display also exposes an **Open Guest Menu** accessibility action for session controls.
+
+### Guest data backups
+
+From **Android Versions**, choose an installed version and then **Back Up Guest Data** or **Restore Guest Data**. The guest must be stopped for either operation. Backups contain that guest's `/data` tree (installed user apps, app data, settings and shared storage), but not the Android system image. Restore accepts only a backup created for the exact same installed image ID and API level.
+
+The archive has a manifest and SHA-256 digest for each file. Restore checks every path, file size and digest in a private staging directory before replacing the existing guest data. The restore swap has a recovery marker so an interrupted replacement can be rolled back on the next guest start. Keep a separate copy of important backups; this feature is new and still needs device-level restore testing.
 
 ## Build GuestDroid
 
