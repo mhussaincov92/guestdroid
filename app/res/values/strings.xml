@@ -2,6 +2,23 @@
 <resources>
     <string name="app_name">GuestDroid</string>
     <string name="start_guest">Start Guest</string>
+    <string name="display_settings">Display Settings</string>
+    <string name="display_resolution_title">Guest display resolution</string>
+    <string name="display_settings_description">Choose how many pixels the Android guest renders. Lower settings reduce the work done by its current software graphics. The picture is enlarged to fill the phone, so edges may look softer. Text and controls keep their usual physical size. Changes apply after the guest is restarted. These settings do not turn on GPU acceleration.</string>
+    <string name="display_option_performance">Performance — 50 percent resolution</string>
+    <string name="display_option_balanced">Balanced — 67 percent resolution (recommended)</string>
+    <string name="display_option_detail">More detail — 83 percent resolution</string>
+    <string name="display_option_full">Full resolution — 100 percent</string>
+    <string name="display_save">Save Display Setting</string>
+    <string name="display_saved">Display setting saved. Stop and restart the guest for the new resolution to take effect.</string>
+    <string name="display_renderer_title">Graphics renderer</string>
+    <string name="display_renderer_status">Current guest renderer: software graphics. Host GPU rendering is being investigated and is not enabled yet.</string>
+    <string name="display_gpu_probe">Check Phone GPU Access</string>
+    <string name="display_gpu_checking">Checking whether GuestDroid can create an OpenGL ES context on the phone...</string>
+    <string name="display_gpu_available">Phone EGL context created. Vendor: %1$s. Renderer: %2$s. OpenGL ES: %3$s. %4$s</string>
+    <string name="display_gpu_hardware_path">The app can reach a hardware-looking host renderer. The Android guest is not connected to it yet.</string>
+    <string name="display_gpu_software_path">The host EGL context appears to use software rendering. The Android guest is not connected to it.</string>
+    <string name="display_gpu_unavailable">The app could not create a host OpenGL ES context: %1$s</string>
     <string name="stop_guest">Stop Guest</string>
     <string name="state_stopped">Stopped</string>
     <string name="state_starting">Starting</string>

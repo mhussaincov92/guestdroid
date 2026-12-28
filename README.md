@@ -17,6 +17,7 @@ GuestDroid is in development. Features and behavior may change.
 - USB devices attached to the phone, with your permission. This feature has not been tested with real hardware.
 - A screen reader in each guest: TalkBack 5 on Android 7.0 and 7.1, and Backtalk on Android 8.1 and later.
 - A labelled screen-reader action for opening the host-side Guest Menu while a guest runs.
+- Guest display resolution profiles to trade image sharpness for lower software-rendering workload.
 - Data-only backup and restore for each installed guest, with integrity checks and version matching.
 - 16 KB page alignment for all native code.
 
@@ -43,6 +44,12 @@ GuestDroid downloads the image and prepares it. If an installation fails or is c
 - To stop the guest, choose Stop Guest in the Guest Menu, or choose Stop Guest in the notification.
 
 The first start of a version takes longer than later starts, because the guest system prepares its apps. On a slow phone, the first start of a recent version can take several minutes.
+
+### Display performance and graphics
+
+Open **Display Settings** from the main screen or the Guest Menu. The Performance, Balanced, More detail and Full resolution profiles set the guest framebuffer to 50%, 67%, 83% or 100% of the phone's maximum display dimensions. The host display scales the image to fit. Guest density is kept unchanged so labels and controls do not become tiny. A lower resolution can reduce software-rendering work, at the cost of some sharpness. Changes apply after restarting the guest.
+
+The phone GPU check creates a small OpenGL ES context from the GuestDroid app and reports the host EGL vendor, renderer and version. It is a diagnostic only: it does not mean Android inside the guest is hardware accelerated. The guest still uses its software graphics path. See [GPU acceleration research and design](docs/GPU_ACCELERATION.md) for the renderer investigation.
 
 ### Guest Menu
 

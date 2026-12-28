@@ -35,6 +35,10 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
         versions.setText(R.string.android_versions_button);
         versions.setOnClickListener(v -> startActivity(new Intent(this, VersionsActivity.class)));
         bar.addView(versions);
+        Button displaySettings = new Button(this);
+        displaySettings.setText(R.string.display_settings);
+        displaySettings.setOnClickListener(v -> startActivity(new Intent(this, DisplaySettingsActivity.class)));
+        bar.addView(displaySettings);
         bar.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(bar);
 
@@ -364,7 +368,7 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
         if (GuestService.state() != GuestService.State.RUNNING || (menu != null && menu.isShowing())) return;
         final int[] labels = { R.string.menu_back, R.string.menu_home, R.string.menu_recents,
                 R.string.menu_notifications, R.string.menu_quick_settings, R.string.menu_power,
-                R.string.android_versions_button, R.string.menu_restart, R.string.stop_guest };
+                R.string.android_versions_button, R.string.display_settings, R.string.menu_restart, R.string.stop_guest };
         String[] items = new String[labels.length];
         for (int i = 0; i < labels.length; i++) items[i] = getString(labels[i]);
         menu = new android.app.AlertDialog.Builder(this)
@@ -384,6 +388,7 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
         else if (label == R.string.menu_quick_settings)
             guestShell("cmd statusbar expand-settings 2>/dev/null || service call statusbar 12 i32 -1"); // 7.x: expandSettingsPanel(null)
         else if (label == R.string.android_versions_button) startActivity(new Intent(this, VersionsActivity.class));
+        else if (label == R.string.display_settings) startActivity(new Intent(this, DisplaySettingsActivity.class));
         else if (label == R.string.menu_restart) {
             startService(new Intent(this, GuestService.class).setAction(GuestService.ACTION_STOP));
             guest.postDelayed(() -> {

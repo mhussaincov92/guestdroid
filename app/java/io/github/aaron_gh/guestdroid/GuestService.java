@@ -338,6 +338,12 @@ public class GuestService extends Service {
             w = Math.max(w, startRotation % 2 == 1 ? sz[1] : sz[0]);
             h = Math.max(h, startRotation % 2 == 1 ? sz[0] : sz[1]);
         }
+        // Lower-resolution profiles reduce the work done by the guest's current software renderer.
+        // Keep the host density unchanged so text and controls do not become physically tiny.
+        int scale = getSharedPreferences(GuestDisplayProfile.PREFERENCES, MODE_PRIVATE)
+                .getInt(GuestDisplayProfile.SCALE_KEY, GuestDisplayProfile.DEFAULT_SCALE_PERCENT);
+        w = GuestDisplayProfile.scaleDimension(w, scale);
+        h = GuestDisplayProfile.scaleDimension(h, scale);
         panelWidth = w & ~1;
         panelHeight = h & ~1;
         return panelWidth + "x" + panelHeight + "@" + displayDensity();

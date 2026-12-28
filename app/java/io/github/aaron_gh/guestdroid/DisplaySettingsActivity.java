@@ -1,0 +1,124 @@
+package io.github.aaron_gh.guestdroid;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** Screen-reader-labelled performance controls and a diagnostic for the host EGL driver. */
+public final class DisplaySettingsActivity extends Activity {
+    private int selectedPercent = GuestDisplayProfile.DEFAULT_SCALE_PERCENT;
+    private TextView status;
+    private Button probeButton;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        setTitle(R.string.display_settings);
+
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(pad, pad, pad, pad);
+
+        TextView heading = new TextView(this);
+        heading.setText(R.string.display_resolution_title);
+        heading.setTextSize(20);
+        heading.setAccessibilityHeading(true);
+        content.addView(heading);
+
+        TextView explanation = new TextView(this);
+        explanation.setText(R.string.display_settings_description);
+        explanation.setPadding(0, pad / 2, 0, pad);
+        content.addView(explanation);
+
+        selectedPercent = GuestDisplayProfile.normaliseScalePercent(
+                getSharedPreferences(GuestDisplayProfile.PREFERENCES, MODE_PRIVATE)
+                        .getInt(GuestDisplayProfile.SCALE_KEY, GuestDisplayProfile.DEFAULT_SCALE_PERCENT));
+        RadioGroup choices = new RadioGroup(this);
+        choices.setOrientation(RadioGroup.VERTICAL);
+        addChoice(choices, 50, R.string.display_option_performance);
+        addChoice(choices, 67, R.string.display_option_balanced);
+        addChoice(choices, 83, R.string.display_option_detail);
+        addChoice(choices, 100, R.string.display_option_full);
+        choices.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId > 0) selectedPercent = checkedId;
+        });
+        choices.check(selectedPercent);
+        content.addView(choices);
+
+        Button save = new Button(this);
+        save.setText(R.string.display_save);
+        save.setOnClickListener(v -> saveSettings());
+        content.addView(save, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView rendererHeading = new TextView(this);
+        rendererHeading.setText(R.string.display_renderer_title);
+        rendererHeading.setTextSize(20);
+        rendererHeading.setAccessibilityHeading(true);
+        rendererHeading.setPadding(0, pad, 0, pad / 2);
+        content.addView(rendererHeading);
+
+        TextView rendererStatus = new TextView(this);
+        rendererStatus.setText(R.string.display_renderer_status);
+        content.addView(rendererStatus);
+
+        probeButton = new Button(this);
+        probeButton.setText(R.string.display_gpu_probe);
+        probeButton.setOnClickListener(v -> checkPhoneGpu());
+        content.addView(probeButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        status = new TextView(this);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status.setPadding(0, pad / 2, 0, 0);
+        content.addView(status);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(content);
+        setContentView(scroll);
+    }
+
+    private void addChoice(RadioGroup group, int percent, int label) {
+        RadioButton button = new RadioButton(this);
+        button.setId(percent);
+        button.setText(label);
+        button.setAllCaps(false);
+        group.addView(button, new RadioGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void saveSettings() {
+        selectedPercent = GuestDisplayProfile.normaliseScalePercent(selectedPercent);
+        getSharedPreferences(GuestDisplayProfile.PREFERENCES, MODE_PRIVATE).edit()
+                .putInt(GuestDisplayProfile.SCALE_KEY, selectedPercent).apply();
+        status.setText(R.string.display_saved);
+    }
+
+    private void checkPhoneGpu() {
+        probeButton.setEnabled(false);
+        status.setText(R.string.display_gpu_checking);
+        new Thread(() -> {
+            HostGpuProbe.Result result = HostGpuProbe.probe();
+            runOnUiThread(() -> {
+                probeButton.setEnabled(true);
+                if (!result.available) {
+                    status.setText(getString(R.string.display_gpu_unavailable, result.error));
+                    return;
+                }
+                int classification = result.hardwareRenderer
+                        ? R.string.display_gpu_hardware_path : R.string.display_gpu_software_path;
+                status.setText(getString(R.string.display_gpu_available,
+                        result.vendor, result.renderer, result.version, getString(classification)));
+            });
+        }, "GuestDroidGpuProbe").start();
+    }
+}

@@ -37,6 +37,10 @@
             android:name=".VersionsActivity"
             android:exported="false"
             android:label="@string/versions" />
+        <activity
+            android:name=".DisplaySettingsActivity"
+            android:exported="false"
+            android:label="@string/display_settings" />
         <service
             android:name=".InstallService"
             android:exported="false"
