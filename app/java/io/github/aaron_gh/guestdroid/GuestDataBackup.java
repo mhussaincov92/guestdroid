@@ -457,7 +457,13 @@ final class GuestDataBackup {
             return;
         }
         File[] children = file.listFiles();
-        if (children != null) for (File child : children) deleteTree(child);
+        if (children != null) {
+            file.setWritable(true, true);
+            file.setExecutable(true, true);
+            for (File child : children) deleteTree(child);
+        } else {
+            file.setWritable(true, true);
+        }
         if (!file.delete() && file.exists()) throw new IOException("Cannot remove temporary restore data.");
     }
 
