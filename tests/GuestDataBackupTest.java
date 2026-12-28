@@ -26,7 +26,9 @@ public final class GuestDataBackupTest {
         roundTripRestoresFilesAndEmptyDirectories();
         mismatchedImageIsRejectedWithoutChangingExistingData();
         unsafeZipPathIsRejectedWithoutWritingOutsideStaging();
-        System.out.println("GuestDataBackup: 3 tests passed");
+        guestSessionAndDataOperationCannotOverlap();
+        interruptedRestoreRecoversOriginalData();
+        System.out.println("GuestDataBackup: 5 tests passed");
     }
 
     private static void roundTripRestoresFilesAndEmptyDirectories() throws Exception {
@@ -104,6 +106,52 @@ public final class GuestDataBackupTest {
             check(rejected, "path traversal entry was accepted");
             check(!new File(version, "escape.txt").exists(),
                     "unsafe archive wrote outside the restore staging directory");
+        } finally {
+            delete(temp);
+        }
+    }
+
+    private static void guestSessionAndDataOperationCannotOverlap() throws Exception {
+        File temp = Files.createTempDirectory("guestdroid-backup-lock").toFile();
+        try {
+            File data = new File(temp, "data");
+            write(new File(data, "marker.txt"), "guest data");
+            check(GuestDataBackup.beginGuestSession(), "guest session lock was not acquired");
+            boolean rejected = false;
+            try {
+                GuestDataBackup.createBackup(data, "android-31-default", "31",
+                        new ByteArrayOutputStream(), MODES, null);
+            } catch (IOException expected) {
+                rejected = true;
+            } finally {
+                GuestDataBackup.endGuestSession();
+            }
+            check(rejected, "backup was allowed while the guest session was active");
+            GuestDataBackup.createBackup(data, "android-31-default", "31",
+                    new ByteArrayOutputStream(), MODES, null);
+        } finally {
+            delete(temp);
+        }
+    }
+
+    private static void interruptedRestoreRecoversOriginalData() throws Exception {
+        File temp = Files.createTempDirectory("guestdroid-backup-recovery").toFile();
+        try {
+            File version = versionDirectory(temp);
+            File rootfs = new File(version, "rootfs");
+            File previous = new File(rootfs, "data.guestdroid-previous");
+            write(new File(previous, "marker.txt"), "original guest data");
+            File staged = new File(version, ".guestdroid-restore/data");
+            write(new File(staged, "marker.txt"), "uncommitted replacement");
+            new File(version, ".guestdroid-restore-in-progress").createNewFile();
+
+            GuestDataBackup.recoverInterruptedRestore(version);
+            check("original guest data".equals(read(new File(rootfs, "data/marker.txt"))),
+                    "interrupted restore did not roll back to original data");
+            check(!new File(version, ".guestdroid-restore-in-progress").exists(),
+                    "recovery marker was not cleared");
+            check(!new File(rootfs, "data.guestdroid-previous").exists(),
+                    "previous-data recovery copy was not removed");
         } finally {
             delete(temp);
         }
