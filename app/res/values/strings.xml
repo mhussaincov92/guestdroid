@@ -9,6 +9,8 @@
     <string name="state_not_installed">No Android version installed. Install one in Android Versions.</string>
     <string name="state_failed">Start failed</string>
     <string name="guest_display">Guest display</string>
+    <string name="guest_display_description">Android guest display. Use the Open Guest Menu accessibility action for guest navigation and session controls.</string>
+    <string name="accessibility_open_guest_menu">Open Guest Menu</string>
     <string name="channel_guest">Guest system</string>
     <string name="notification_running">Guest system running</string>
     <string name="versions">Android Versions</string>
@@ -39,7 +41,7 @@
     <string name="menu_quick_settings">Quick Settings</string>
     <string name="menu_power">Power Menu</string>
     <string name="menu_restart">Restart Guest</string>
-    <string name="menu_action">Menu</string>
+    <string name="menu_action">Open Guest Menu</string>
     <string name="install_busy">Another version is being installed.</string>
     <string name="licence_title">Google\'s Licence for %1$s</string>
     <string name="decline">Decline</string>
