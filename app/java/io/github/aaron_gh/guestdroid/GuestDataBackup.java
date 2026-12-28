@@ -502,11 +502,11 @@ final class GuestDataBackup {
                 || name.indexOf('\0') >= 0 || (directory != name.endsWith("/"))) {
             throw new IOException("The backup contains an unsafe path.");
         }
-        String path = name.substring("data/".length(), directory ? name.length() - 1 : name.length());
-        if (path.isEmpty()) {
-            if (!directory || !"data/".equals(name)) throw new IOException("The backup contains an invalid root path.");
+        if ("data/".equals(name)) {
+            if (!directory) throw new IOException("The backup contains an invalid root path.");
             return;
         }
+        String path = name.substring("data/".length(), directory ? name.length() - 1 : name.length());
         String[] parts = path.split("/", -1);
         for (String part : parts) {
             if (part.isEmpty() || ".".equals(part) || "..".equals(part)) throw new IOException("The backup contains an unsafe path.");
