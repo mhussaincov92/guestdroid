@@ -18,32 +18,35 @@ strip="$tc/llvm-strip"
 cache="$root/build/virgl-src"
 out="$root/build/virgl"
 prefix="$out/prefix"
-virgl_src="$cache/virglrenderer-1.3.0"
-epoxy_src="$cache/libepoxy-1.5.10"
+virgl_src="$cache/virglrenderer-1.3.0-source"
+epoxy_src="$cache/libepoxy-1.5.10-source"
 bdir="$out/build"
+virgl_commit="ca50e008863837e094747a69974dde3ae148aeaa"
+epoxy_commit="c84bc9459357a40e46e2fec0408d04fbdde2c973"
 mkdir -p "$cache" "$out" "$prefix"
-for tool in "$cc" "$ar" "$strip" meson ninja pkg-config curl patch sha256sum; do
+for tool in "$cc" "$ar" "$strip" git meson ninja pkg-config patch; do
     command -v "$tool" >/dev/null 2>&1 || { echo "Required VirGL build tool missing: $tool" >&2; exit 1; }
 done
 [ -d "$ndk" ] || { echo "Android NDK not found: $ndk" >&2; exit 1; }
 
-fetch_tarball() {
-    url="$1"; expected="$2"; directory="$3"
-    archive="$cache/$(basename "$url" | sed 's/[?#].*$//')"
-    if [ ! -d "$directory" ]; then
-        curl --fail --location --retry 3 "$url" --output "$archive"
-        printf '%s  %s\n' "$expected" "$archive" | sha256sum --check -
-        tar -xzf "$archive" -C "$cache"
+fetch_git_checkout() {
+    url="$1"; revision="$2"; directory="$3"
+    mkdir -p "$directory"
+    if [ ! -d "$directory/.git" ]; then
+        git -C "$directory" init -q
+        git -C "$directory" remote add origin "$url"
     fi
-    [ -d "$directory" ] || { echo "Archive did not create expected directory: $directory" >&2; exit 1; }
+    git -C "$directory" fetch --quiet --depth=1 origin "$revision"
+    git -C "$directory" checkout --quiet --detach FETCH_HEAD
+    actual=$(git -C "$directory" rev-parse HEAD)
+    [ "$actual" = "$revision" ] || {
+        echo "Source revision mismatch for $directory: expected $revision, got $actual" >&2
+        exit 1
+    }
 }
 
-fetch_tarball \
-    "https://gitlab.freedesktop.org/virgl/virglrenderer/-/archive/1.3.0/virglrenderer-1.3.0.tar.gz" \
-    "065bc56e89e6f631f96101cd62eba0748e48eb888b434edc86e89d05395e76f3" "$virgl_src"
-fetch_tarball \
-    "https://github.com/anholt/libepoxy/archive/refs/tags/1.5.10.tar.gz" \
-    "a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15" "$epoxy_src"
+fetch_git_checkout "https://gitlab.freedesktop.org/virgl/virglrenderer.git" "$virgl_commit" "$virgl_src"
+fetch_git_checkout "https://github.com/anholt/libepoxy.git" "$epoxy_commit" "$epoxy_src"
 
 if [ ! -f "$virgl_src/.guestdroid-android-patched" ]; then
     patch -s -d "$virgl_src" -p1 < "$root/native/virgl/patches/0001-android-egl.patch"
