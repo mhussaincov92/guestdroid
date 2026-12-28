@@ -11,6 +11,8 @@ import java.util.zip.ZipOutputStream;
 
 /** Small host-JVM regression tests for the archive format; no Android SDK or JUnit required. */
 public final class GuestDataBackupTest {
+    private static final String IMAGE_SHA1 = "0123456789abcdef0123456789abcdef01234567";
+
     private static final GuestDataBackup.FileMode MODES = new GuestDataBackup.FileMode() {
         @Override public int readMode(File file) { return Files.isSymbolicLink(file.toPath()) ? 0777 : file.isDirectory() ? 0755 : 0644; }
         @Override public String readLink(File file) throws IOException { return Files.readSymbolicLink(file.toPath()).toString(); }
@@ -48,14 +50,14 @@ public final class GuestDataBackupTest {
 
             ByteArrayOutputStream archive = new ByteArrayOutputStream();
             GuestDataBackup.Summary created = GuestDataBackup.createBackup(
-                    data, "android-31-default", "31", archive, MODES, null);
+                    data, "android-31-default", "31", IMAGE_SHA1, archive, MODES, null);
             check(created.entries >= 5, "backup did not include the complete data tree");
             check(created.bytes > 0, "backup reports no file data");
 
             write(new File(data, "system/users/0.xml"), "this must be replaced");
             GuestDataBackup.Summary restored = GuestDataBackup.restoreBackup(
                     new ByteArrayInputStream(archive.toByteArray()), version,
-                    "android-31-default", "31", MODES, null);
+                    "android-31-default", "31", IMAGE_SHA1, MODES, null);
             check(restored.entries == created.entries, "restore entry count differs");
             check("guest settings".equals(read(new File(data, "system/users/0.xml"))),
                     "restore did not recover original file contents");
@@ -79,12 +81,12 @@ public final class GuestDataBackupTest {
             File data = new File(version, "rootfs/data");
             write(new File(data, "marker.txt"), "keep this data");
             ByteArrayOutputStream archive = new ByteArrayOutputStream();
-            GuestDataBackup.createBackup(data, "android-31-default", "31", archive, MODES, null);
+            GuestDataBackup.createBackup(data, "android-31-default", "31", IMAGE_SHA1, archive, MODES, null);
 
             boolean rejected = false;
             try {
                 GuestDataBackup.restoreBackup(new ByteArrayInputStream(archive.toByteArray()),
-                        version, "android-34-default", "34", MODES, null);
+                        version, "android-34-default", "34", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MODES, null);
             } catch (IOException expected) {
                 rejected = true;
             }
@@ -109,7 +111,7 @@ public final class GuestDataBackupTest {
             boolean rejected = false;
             try {
                 GuestDataBackup.restoreBackup(new ByteArrayInputStream(bytes.toByteArray()),
-                        version, "android-31-default", "31", MODES, null);
+                        version, "android-31-default", "31", IMAGE_SHA1, MODES, null);
             } catch (IOException expected) {
                 rejected = true;
             }
@@ -129,7 +131,7 @@ public final class GuestDataBackupTest {
             check(GuestDataBackup.beginGuestSession(), "guest session lock was not acquired");
             boolean rejected = false;
             try {
-                GuestDataBackup.createBackup(data, "android-31-default", "31",
+                GuestDataBackup.createBackup(data, "android-31-default", "31", IMAGE_SHA1,
                         new ByteArrayOutputStream(), MODES, null);
             } catch (IOException expected) {
                 rejected = true;
@@ -137,7 +139,7 @@ public final class GuestDataBackupTest {
                 GuestDataBackup.endGuestSession();
             }
             check(rejected, "backup was allowed while the guest session was active");
-            GuestDataBackup.createBackup(data, "android-31-default", "31",
+            GuestDataBackup.createBackup(data, "android-31-default", "31", IMAGE_SHA1,
                     new ByteArrayOutputStream(), MODES, null);
         } finally {
             delete(temp);
