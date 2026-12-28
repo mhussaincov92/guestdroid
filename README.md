@@ -66,7 +66,7 @@ GuestDroid installs a screen reader in each guest and turns it on. While a guest
 
 ### Guest data backups
 
-From **Android Versions**, choose an installed version and then **Back Up Guest Data** or **Restore Guest Data**. The guest must be stopped for either operation. Backups contain that guest's `/data` tree (installed user apps, app data, settings and shared storage), but not the Android system image. Restore accepts only a backup created for the exact same installed image ID and API level.
+From **Android Versions**, choose an installed version and then **Back Up Guest Data** or **Restore Guest Data**. The guest must be stopped for either operation. Backups contain that guest's `/data` tree (installed user apps, app data, settings and shared storage), but not the Android system image. Restore accepts only a backup created for the same installed image ID, API level and system-image archive checksum.
 
 The archive has a manifest and SHA-256 digest for each file. Restore checks every path, file size and digest in a private staging directory before replacing the existing guest data. The restore swap has a recovery marker so an interrupted replacement can be rolled back on the next guest start. Keep a separate copy of important backups; this feature is new and still needs device-level restore testing.
 
