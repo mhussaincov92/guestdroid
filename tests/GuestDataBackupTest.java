@@ -1,0 +1,141 @@
+package io.github.aaron_gh.guestdroid;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/** Small host-JVM regression tests for the archive format; no Android SDK or JUnit required. */
+public final class GuestDataBackupTest {
+    private static final GuestDataBackup.FileMode MODES = new GuestDataBackup.FileMode() {
+        @Override public int readMode(File file) { return file.isDirectory() ? 0755 : 0644; }
+        @Override public void writeMode(File file, int mode) {
+            file.setReadable((mode & 0444) != 0, false);
+            file.setWritable((mode & 0222) != 0, false);
+            file.setExecutable((mode & 0111) != 0, false);
+        }
+    };
+
+    private GuestDataBackupTest() { }
+
+    public static void main(String[] args) throws Exception {
+        roundTripRestoresFilesAndEmptyDirectories();
+        mismatchedImageIsRejectedWithoutChangingExistingData();
+        unsafeZipPathIsRejectedWithoutWritingOutsideStaging();
+        System.out.println("GuestDataBackup: 3 tests passed");
+    }
+
+    private static void roundTripRestoresFilesAndEmptyDirectories() throws Exception {
+        File temp = Files.createTempDirectory("guestdroid-backup-roundtrip").toFile();
+        try {
+            File version = versionDirectory(temp);
+            File data = new File(version, "rootfs/data");
+            write(new File(data, "system/users/0.xml"), "guest settings");
+            write(new File(data, "media/Download/hello.txt"), "hello guest");
+            new File(data, "media/empty-folder").mkdirs();
+
+            ByteArrayOutputStream archive = new ByteArrayOutputStream();
+            GuestDataBackup.Summary created = GuestDataBackup.createBackup(
+                    data, "android-31-default", "31", archive, MODES, null);
+            check(created.entries >= 5, "backup did not include the complete data tree");
+            check(created.bytes > 0, "backup reports no file data");
+
+            write(new File(data, "system/users/0.xml"), "this must be replaced");
+            GuestDataBackup.Summary restored = GuestDataBackup.restoreBackup(
+                    new ByteArrayInputStream(archive.toByteArray()), version,
+                    "android-31-default", "31", MODES, null);
+            check(restored.entries == created.entries, "restore entry count differs");
+            check("guest settings".equals(read(new File(data, "system/users/0.xml"))),
+                    "restore did not recover original file contents");
+            check("hello guest".equals(read(new File(data, "media/Download/hello.txt"))),
+                    "restore did not recover shared storage");
+            check(new File(data, "media/empty-folder").isDirectory(),
+                    "restore did not recover an empty directory");
+        } finally {
+            delete(temp);
+        }
+    }
+
+    private static void mismatchedImageIsRejectedWithoutChangingExistingData() throws Exception {
+        File temp = Files.createTempDirectory("guestdroid-backup-mismatch").toFile();
+        try {
+            File version = versionDirectory(temp);
+            File data = new File(version, "rootfs/data");
+            write(new File(data, "marker.txt"), "keep this data");
+            ByteArrayOutputStream archive = new ByteArrayOutputStream();
+            GuestDataBackup.createBackup(data, "android-31-default", "31", archive, MODES, null);
+
+            boolean rejected = false;
+            try {
+                GuestDataBackup.restoreBackup(new ByteArrayInputStream(archive.toByteArray()),
+                        version, "android-34-default", "34", MODES, null);
+            } catch (IOException expected) {
+                rejected = true;
+            }
+            check(rejected, "backup for a different Android image was accepted");
+            check("keep this data".equals(read(new File(data, "marker.txt"))),
+                    "failed restore changed existing guest data");
+        } finally {
+            delete(temp);
+        }
+    }
+
+    private static void unsafeZipPathIsRejectedWithoutWritingOutsideStaging() throws Exception {
+        File temp = Files.createTempDirectory("guestdroid-backup-traversal").toFile();
+        try {
+            File version = versionDirectory(temp);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+                zip.putNextEntry(new ZipEntry("data/../../escape.txt"));
+                zip.write("no".getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            boolean rejected = false;
+            try {
+                GuestDataBackup.restoreBackup(new ByteArrayInputStream(bytes.toByteArray()),
+                        version, "android-31-default", "31", MODES, null);
+            } catch (IOException expected) {
+                rejected = true;
+            }
+            check(rejected, "path traversal entry was accepted");
+            check(!new File(temp.getParentFile(), "escape.txt").exists(),
+                    "unsafe archive wrote outside the restore staging directory");
+        } finally {
+            delete(temp);
+        }
+    }
+
+    private static File versionDirectory(File temp) throws IOException {
+        File version = new File(temp, "android-31-default");
+        File rootfs = new File(version, "rootfs");
+        if (!rootfs.mkdirs()) throw new IOException("cannot create test rootfs");
+        return version;
+    }
+
+    private static void write(File file, String text) throws IOException {
+        File parent = file.getParentFile();
+        if (!parent.isDirectory() && !parent.mkdirs()) throw new IOException("cannot create test directory");
+        Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String read(File file) throws IOException {
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static void delete(File file) throws IOException {
+        if (!file.exists()) return;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) delete(child);
+        }
+        if (!file.delete()) throw new IOException("cannot clean test path " + file);
+    }
+}
