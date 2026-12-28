@@ -5,6 +5,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 /**
  * Shows the guest display and sends touches and keys to the guest's input devices. When a guest
@@ -12,6 +13,11 @@ import android.view.SurfaceView;
  * the clipboard is shared both ways.
  */
 public class GuestView extends SurfaceView implements SurfaceHolder.Callback, InputBridge.Listener {
+    interface MenuCallback {
+        void openGuestMenu();
+    }
+
+    private MenuCallback menuCallback;
     static final int DEVICE_TOUCH = 0;
     static final int DEVICE_KEYBOARD = 1;
 
@@ -30,7 +36,28 @@ public class GuestView extends SurfaceView implements SurfaceHolder.Callback, In
         getHolder().addCallback(this);
         setFocusable(true);
         setFocusableInTouchMode(true);
-        setContentDescription(context.getString(R.string.guest_display));
+        setContentDescription(context.getString(R.string.guest_display_description));
+        setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+    }
+
+    void setMenuCallback(MenuCallback callback) {
+        menuCallback = callback;
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                R.id.action_open_guest_menu, getContext().getString(R.string.accessibility_open_guest_menu)));
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, android.os.Bundle arguments) {
+        if (action == R.id.action_open_guest_menu && menuCallback != null) {
+            menuCallback.openGuestMenu();
+            return true;
+        }
+        return super.performAccessibilityAction(action, arguments);
     }
 
     // ---- text input and clipboard (InputBridge) ----
