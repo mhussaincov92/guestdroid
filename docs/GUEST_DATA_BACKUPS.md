@@ -20,7 +20,7 @@ The ZIP archive contains a format manifest, each file's byte count and SHA-256 d
 4. Select the backup and read the replacement warning.
 5. Confirm the restore.
 
-GuestDroid checks the archive's format, image ID, API level, paths, entry count, total size and per-file SHA-256 digests. It extracts to a private staging directory first. Only after validation does it swap the staged `data` directory into place. A recovery marker lets the next guest start roll back or finish cleanup if the app is interrupted during that final swap.
+GuestDroid checks the archive format, image ID, API level, the installed system-image archive checksum, paths, entry count, total size and per-file SHA-256 digests. Matching only the Android marketing version is not sufficient: a different system-image revision is rejected. It extracts to a private staging directory first. Only after validation does it swap the staged `data` directory into place. A recovery marker lets the next guest start roll back or finish cleanup if the app is interrupted during that final swap.
 
 The running guest and backup/restore operations are mutually exclusive. Restore rejects a backup from another image, even if the Android API level is the same.
 
