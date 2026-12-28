@@ -44,7 +44,7 @@ inplace_sed 's/^    !-- ActionBar styles -->/    <!-- ActionBar styles -->/' "$s
 mkdir -p "$w/gen/com/android/talkback"
 printf 'package com.android.talkback;\npublic final class BuildConfig {\n    public static final String APPLICATION_ID = "com.android.talkback";\n    public static final boolean DEBUG = false;\n}\n' \
 	> "$w/gen/com/android/talkback/BuildConfig.java"
-sed -i '' 's/\${applicationId}/com.android.talkback/g' "$s/main/AndroidManifest.xml"
+inplace_sed 's/\${applicationId}/com.android.talkback/g' "$s/main/AndroidManifest.xml"
 awk '/<meta-data/ { buf = $0; getline; if ($0 ~ /com.google.android.gms.version/) { getline; next } print buf } { print }' \
 	"$s/main/AndroidManifest.xml" > "$w/AndroidManifest.xml"
 
