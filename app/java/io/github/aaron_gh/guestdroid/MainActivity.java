@@ -57,6 +57,7 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
         root.addView(limitBar);
 
         guest = new GuestView(this);
+        guest.setMenuCallback(this::showGuestMenu);
         guest.setVisibility(android.view.View.GONE); // until a guest runs (onStateChanged)
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         root.addView(guest, lp);
