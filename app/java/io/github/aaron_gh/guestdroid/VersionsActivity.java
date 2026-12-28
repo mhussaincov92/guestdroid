@@ -363,7 +363,7 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         String imageSha1 = installedInfo.getProperty("sha1");
         File dataDirectory = root == null ? null : new File(root, "data");
         if (dataDirectory == null || !dataDirectory.isDirectory() || apiLevel == null
-                || imageSha1 == null || !imageSha1.matches("[0-9a-f]{40}")) {
+                || imageSha1 == null || !imageSha1.matches("(?i)[0-9a-f]{40}")) {
             status.setText(R.string.guest_data_not_found);
             return;
         }
@@ -399,7 +399,7 @@ public class VersionsActivity extends Activity implements InstallService.Listene
         Properties installedInfo = Installer.info(home, id);
         String apiLevel = installedInfo.getProperty("apiLevel");
         String imageSha1 = installedInfo.getProperty("sha1");
-        if (apiLevel == null || imageSha1 == null || !imageSha1.matches("[0-9a-f]{40}") || !Installer.installed(home, id)) {
+        if (apiLevel == null || imageSha1 == null || !imageSha1.matches("(?i)[0-9a-f]{40}") || !Installer.installed(home, id)) {
             status.setText(R.string.guest_data_not_found);
             return;
         }
