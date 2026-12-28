@@ -102,7 +102,7 @@ public final class GuestDataBackupTest {
                 rejected = true;
             }
             check(rejected, "path traversal entry was accepted");
-            check(!new File(temp.getParentFile(), "escape.txt").exists(),
+            check(!new File(version, "escape.txt").exists(),
                     "unsafe archive wrote outside the restore staging directory");
         } finally {
             delete(temp);
