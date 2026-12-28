@@ -17,6 +17,9 @@ jobs:
     name: Build arm64 APK
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Check out GuestDroid
         uses: actions/checkout@v4
@@ -32,15 +35,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build curl patch python3 zip unzip
 
-      - name: Install Android SDK and NDK
-        uses: android-actions/setup-android@v3
+      - name: Locate preinstalled Android SDK tools
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -x "$SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
 
       - name: Accept Android SDK licences
         run: yes | sdkmanager --licenses >/dev/null
 
       - name: Install pinned Android build components
         run: |
-          sdkmanager \
+          sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "cmake;3.22.1" \
