@@ -26,13 +26,21 @@ mkdir -p "$w/aar" "$w/res" "$w/gen" "$w/classes"
 libs="$w/aar/classes.jar $dl/support-annotations.jar $(ls "$w"/aar/libs/*.jar 2>/dev/null || true)"
 cp="$plat/android.jar:$(echo $libs | tr ' ' :)"
 
+# Use the platform's in-place sed syntax (BSD sed on macOS, GNU sed on Linux).
+inplace_sed() {
+	if sed --version >/dev/null 2>&1; then
+		sed -i "$@"
+	else
+		sed -i '' "$@"
+	fi
+}
 # No Play services: the Play Store entry in the settings is always removed.
-sed -i '' -e '/import com.google.android.gms/d' \
+inplace_sed -e '/import com.google.android.gms/d' \
 	-e 's/GooglePlayServicesUtil.isGooglePlayServicesAvailable(activity)/true/' \
 	-e '/^ *!= ConnectionResult.SUCCESS) {/s/!= ConnectionResult.SUCCESS//' \
 	"$s/main/java/com/android/talkback/TalkBackPreferencesActivity.java"
 # Upstream typo (a comment without its "<"), and what Gradle would generate.
-sed -i '' 's/^    !-- ActionBar styles -->/    <!-- ActionBar styles -->/' "$s/main/res/values-v21/styles.xml"
+inplace_sed 's/^    !-- ActionBar styles -->/    <!-- ActionBar styles -->/' "$s/main/res/values-v21/styles.xml"
 mkdir -p "$w/gen/com/android/talkback"
 printf 'package com.android.talkback;\npublic final class BuildConfig {\n    public static final String APPLICATION_ID = "com.android.talkback";\n    public static final boolean DEBUG = false;\n}\n' \
 	> "$w/gen/com/android/talkback/BuildConfig.java"
