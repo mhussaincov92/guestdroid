@@ -62,9 +62,6 @@ jobs:
           tar -xzf /tmp/talloc-2.4.4.tar.gz -C third_party/talloc --strip-components=1
 
       - name: Build PRoot and its loader
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/27.3.13750724
         run: native/proot/build.sh
 
       - name: Create CI debug signing key
@@ -78,9 +75,6 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000
 
       - name: Build GuestDroid APK
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/27.3.13750724
         run: tools/build-apk.sh
 
       - name: Verify APK exists and inspect package
@@ -89,7 +83,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/guestdroid.apk | head -n 5
           sha256sum build/guestdroid.apk
 
-      - name: Upload unsigned-for-release debug APK artifact
+      - name: Upload debug-signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: guestdroid-arm64-debug-apk
