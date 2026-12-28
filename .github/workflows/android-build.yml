@@ -1,0 +1,98 @@
+name: GuestDroid Android APK
+
+on:
+  push:
+    branches:
+      - work/guestdroid-build-ci
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64-apk:
+    name: Build arm64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out GuestDroid
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build curl patch python3 zip unzip
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licences
+        run: yes | sdkmanager --licenses >/dev/null
+
+      - name: Install pinned Android build components
+        run: |
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "cmake;3.22.1" \
+            "ndk;27.3.13750724"
+
+      - name: Fetch pinned PRoot source
+        run: |
+          mkdir -p third_party
+          git clone https://github.com/termux/proot.git third_party/proot
+          git -C third_party/proot checkout c0b2d098469a64a88c0a7e240b1a1dc252988cdb
+
+      - name: Fetch and verify talloc
+        run: |
+          curl --fail --location --retry 3 \
+            https://www.samba.org/ftp/talloc/talloc-2.4.4.tar.gz \
+            --output /tmp/talloc-2.4.4.tar.gz
+          echo "55e47994018c13743485544e7206780ffbb3c8495e704a99636503e6e77abf59  /tmp/talloc-2.4.4.tar.gz" | sha256sum --check
+          mkdir -p third_party/talloc
+          tar -xzf /tmp/talloc-2.4.4.tar.gz -C third_party/talloc --strip-components=1
+
+      - name: Build PRoot and its loader
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/27.3.13750724
+        run: native/proot/build.sh
+
+      - name: Create CI debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -noprompt \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
+      - name: Build GuestDroid APK
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/27.3.13750724
+        run: tools/build-apk.sh
+
+      - name: Verify APK exists and inspect package
+        run: |
+          test -s build/guestdroid.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/guestdroid.apk | head -n 5
+          sha256sum build/guestdroid.apk
+
+      - name: Upload unsigned-for-release debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: guestdroid-arm64-debug-apk
+          path: build/guestdroid.apk
+          if-no-files-found: error
+          retention-days: 14
