@@ -165,8 +165,14 @@ public class GuestService extends Service {
     }
 
     private void startGuest() {
+        if (!GuestDataBackup.beginGuestSession()) {
+            setState(State.FAILED);
+            stopSelf();
+            return;
+        }
         final File root = rootfs(this);
         if (root == null) {
+            GuestDataBackup.endGuestSession();
             setState(State.NOT_INSTALLED);
             stopSelf();
             return;
@@ -256,6 +262,7 @@ public class GuestService extends Service {
 
     private void onLaunched(Process started, File root) {
         if (started == null) {
+            GuestDataBackup.endGuestSession();
             stopHostState();
             setState(State.FAILED);
             stopSelf();
@@ -263,6 +270,7 @@ public class GuestService extends Service {
         }
         if (stopping) {
             started.destroy();
+            GuestDataBackup.endGuestSession();
             return;
         }
         process = started;
@@ -281,6 +289,7 @@ public class GuestService extends Service {
             // 137: SIGKILL from outside, which the child process limit sends.
             final State end = status == 137 && ChildProcessLimit.on(this) ? State.KILLED : State.STOPPED;
             main.post(() -> {
+                GuestDataBackup.endGuestSession();
                 if (process == p) {
                     process = null;
                     killStrays();
@@ -374,6 +383,7 @@ public class GuestService extends Service {
         Process p = process;
         process = null;
         if (p != null) p.destroy(); // SIGTERM: gdsup stops proot and all guest processes
+        else if (starter == null || !starter.isAlive()) GuestDataBackup.endGuestSession();
         setState(State.STOPPED);
     }
 
