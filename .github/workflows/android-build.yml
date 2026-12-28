@@ -68,6 +68,9 @@ jobs:
           mkdir -p third_party/talloc
           tar -xzf /tmp/talloc-2.4.4.tar.gz -C third_party/talloc --strip-components=1
 
+      - name: Run guest data backup archive regression tests
+        run: sh tests/run-guest-data-backup-tests.sh
+
       - name: Build PRoot and its loader
         run: native/proot/build.sh
 
