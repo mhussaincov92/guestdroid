@@ -31,10 +31,11 @@ public final class GuestDataBackupTest {
     public static void main(String[] args) throws Exception {
         roundTripRestoresFilesAndEmptyDirectories();
         mismatchedImageIsRejectedWithoutChangingExistingData();
+        mismatchedImageChecksumIsRejectedWithoutChangingExistingData();
         unsafeZipPathIsRejectedWithoutWritingOutsideStaging();
         guestSessionAndDataOperationCannotOverlap();
         interruptedRestoreRecoversOriginalData();
-        System.out.println("GuestDataBackup: 5 tests passed");
+        System.out.println("GuestDataBackup: 6 tests passed");
     }
 
     private static void roundTripRestoresFilesAndEmptyDirectories() throws Exception {
@@ -93,6 +94,32 @@ public final class GuestDataBackupTest {
             check(rejected, "backup for a different Android image was accepted");
             check("keep this data".equals(read(new File(data, "marker.txt"))),
                     "failed restore changed existing guest data");
+        } finally {
+            delete(temp);
+        }
+    }
+
+    private static void mismatchedImageChecksumIsRejectedWithoutChangingExistingData() throws Exception {
+        File temp = Files.createTempDirectory("guestdroid-backup-image-checksum").toFile();
+        try {
+            File version = versionDirectory(temp);
+            File data = new File(version, "rootfs/data");
+            write(new File(data, "marker.txt"), "keep this data");
+            ByteArrayOutputStream archive = new ByteArrayOutputStream();
+            GuestDataBackup.createBackup(data, "android-31-default", "31",
+                    IMAGE_SHA1, archive, MODES, null);
+
+            boolean rejected = false;
+            try {
+                GuestDataBackup.restoreBackup(new ByteArrayInputStream(archive.toByteArray()),
+                        version, "android-31-default", "31",
+                        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MODES, null);
+            } catch (IOException expected) {
+                rejected = true;
+            }
+            check(rejected, "backup for a different revision of the same Android version was accepted");
+            check("keep this data".equals(read(new File(data, "marker.txt"))),
+                    "failed checksum-mismatch restore changed existing guest data");
         } finally {
             delete(temp);
         }
