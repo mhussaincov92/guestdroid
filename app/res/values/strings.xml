@@ -16,6 +16,7 @@
     <string name="restore_title">Restore guest data for %1$s?</string>
     <string name="restore_warning">This replaces all existing data for this Android guest, including installed apps, app data, settings and shared files. The Android system image is not included. Restore only accepts a backup made from this exact installed Android image. The guest must remain stopped until the restore finishes.</string>
     <string name="cancel_data_operation">Cancel Backup or Restore</string>
+    <string name="data_operation_already_running">A guest-data backup or restore is already running.</string>
     <string name="data_operation_cancelling">Cancelling the guest-data operation.</string>
     <string name="stop_guest_before_data_operation">Stop the guest before backing up or restoring its data.</string>
     <string name="no_document_picker">No compatible file picker is available.</string>
