@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.DigestInputStream;
-import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -71,7 +70,9 @@ final class GuestDataBackup {
 
     interface FileMode {
         int readMode(File file) throws IOException;
+        String readLink(File file) throws IOException;
         void writeMode(File file, int mode) throws IOException;
+        void createLink(String target, File file) throws IOException;
     }
 
     interface Progress {
@@ -92,18 +93,23 @@ final class GuestDataBackup {
     private static final class EntryRecord {
         final String path;
         final boolean directory;
+        final boolean symlink;
         final long bytes;
         final String digest;
         final int mode;
         final long modified;
+        final String linkTarget;
 
-        EntryRecord(String path, boolean directory, long bytes, String digest, int mode, long modified) {
+        EntryRecord(String path, boolean directory, boolean symlink, long bytes, String digest,
+                int mode, long modified, String linkTarget) {
             this.path = path;
             this.directory = directory;
+            this.symlink = symlink;
             this.bytes = bytes;
             this.digest = digest;
             this.mode = mode;
             this.modified = modified;
+            this.linkTarget = linkTarget;
         }
     }
 
@@ -162,11 +168,16 @@ final class GuestDataBackup {
                 String prefix = "entry." + i + ".";
                 manifest.setProperty(prefix + "path", Base64.getUrlEncoder().withoutPadding()
                         .encodeToString(e.path.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-                manifest.setProperty(prefix + "type", e.directory ? "directory" : "file");
+                manifest.setProperty(prefix + "type", e.directory ? "directory" : e.symlink ? "symlink" : "file");
                 manifest.setProperty(prefix + "bytes", Long.toString(e.bytes));
                 manifest.setProperty(prefix + "mode", Integer.toString(e.mode));
                 manifest.setProperty(prefix + "modified", Long.toString(e.modified));
-                if (!e.directory) manifest.setProperty(prefix + "sha256", e.digest);
+                if (e.symlink) {
+                    manifest.setProperty(prefix + "link_target", Base64.getUrlEncoder().withoutPadding()
+                            .encodeToString(e.linkTarget.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                } else if (!e.directory) {
+                    manifest.setProperty(prefix + "sha256", e.digest);
+                }
             }
             zip.putNextEntry(new ZipEntry(MANIFEST));
             manifest.store(zip, "GuestDroid data-only backup");
@@ -180,7 +191,17 @@ final class GuestDataBackup {
         checkCancelled(progress);
         if (records.size() >= MAX_ENTRIES) throw new IOException("The guest data contains too many files for this backup format.");
         if (java.nio.file.Files.isSymbolicLink(node.toPath())) {
-            throw new IOException("A symbolic link was found in guest data: " + node.getName());
+            String target = fileMode.readLink(node);
+            if (target == null || target.isEmpty() || target.length() > 4096 || target.indexOf('\0') >= 0) {
+                throw new IOException("An invalid symbolic link was found in guest data: " + node.getName());
+            }
+            String name = archivePath.endsWith("/") ? archivePath.substring(0, archivePath.length() - 1) : archivePath;
+            zip.putNextEntry(new ZipEntry(name));
+            zip.closeEntry();
+            records.add(new EntryRecord(name, false, true, 0, "", fileMode.readMode(node) & 0777,
+                    node.lastModified(), target));
+            if (progress != null) progress.onProgress("Backing up link " + node.getName(), total[0], records.size());
+            return;
         }
         File canonical = node.getCanonicalFile();
         if (!canonical.toPath().startsWith(root.toPath())) throw new IOException("Guest data path escaped its directory.");
@@ -195,7 +216,7 @@ final class GuestDataBackup {
             if (modified > 0) entry.setTime(modified);
             zip.putNextEntry(entry);
             zip.closeEntry();
-            records.add(new EntryRecord(name, true, 0, "", mode, modified));
+            records.add(new EntryRecord(name, true, false, 0, "", mode, modified, null));
             File[] children = node.listFiles();
             if (children == null) throw new IOException("Cannot read guest data directory: " + node.getName());
             java.util.Arrays.sort(children, (a, b) -> a.getName().compareTo(b.getName()));
@@ -227,7 +248,7 @@ final class GuestDataBackup {
         if (bytes != node.length() || modified != node.lastModified()) {
             throw new IOException("Guest data changed during backup: " + node.getName());
         }
-        records.add(new EntryRecord(name, false, bytes, hex(digest.digest()), mode, modified));
+        records.add(new EntryRecord(name, false, false, bytes, hex(digest.digest()), mode, modified, null));
         if (progress != null) progress.onProgress("Backing up " + node.getName(), total[0], records.size());
     }
 
@@ -373,31 +394,69 @@ final class GuestDataBackup {
             } catch (IllegalArgumentException e) {
                 throw new IOException("The backup manifest contains an invalid path.", e);
             }
-            boolean directory = "directory".equals(p.getProperty(prefix + "type"));
-            if (!directory && !"file".equals(p.getProperty(prefix + "type"))) throw new IOException("Invalid entry type in backup manifest.");
+            String type = p.getProperty(prefix + "type");
+            boolean directory = "directory".equals(type);
+            boolean symlink = "symlink".equals(type);
+            if (!directory && !symlink && !"file".equals(type)) throw new IOException("Invalid entry type in backup manifest.");
             validateArchivePath(path, directory);
             if (!manifestPaths.add(path)) throw new IOException("The backup manifest contains duplicate paths.");
             long bytes = parseLong(p.getProperty(prefix + "bytes"), "entry size");
             int mode = parseInt(p.getProperty(prefix + "mode"), "file mode");
             long modified = parseLong(p.getProperty(prefix + "modified"), "modified time");
             if (bytes < 0 || mode < 0 || (mode & ~0777) != 0) throw new IOException("Invalid file metadata in backup manifest.");
-            String digest = directory ? "" : p.getProperty(prefix + "sha256", "");
-            if (!directory && !digest.matches("[0-9a-f]{64}")) throw new IOException("Invalid file digest in backup manifest.");
-            ActualEntry found = actualByPath.get(path);
-            if (found == null || found.directory != directory || found.bytes != bytes
-                    || (!directory && !found.digest.equals(digest))) {
-                throw new IOException("A backup file failed its integrity check: " + path);
+            String digest = directory || symlink ? "" : p.getProperty(prefix + "sha256", "");
+            String linkTarget = null;
+            if (!directory && !symlink && !digest.matches("[0-9a-f]{64}")) {
+                throw new IOException("Invalid file digest in backup manifest.");
             }
-            records.add(new EntryRecord(path, directory, bytes, digest, mode, modified));
+            if (symlink) {
+                String encodedTarget = p.getProperty(prefix + "link_target");
+                if (encodedTarget == null) throw new IOException("A symbolic link target is missing from the backup manifest.");
+                try {
+                    linkTarget = new String(Base64.getUrlDecoder().decode(encodedTarget),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                } catch (IllegalArgumentException e) {
+                    throw new IOException("A symbolic link target in the backup manifest is invalid.", e);
+                }
+                if (linkTarget.isEmpty() || linkTarget.length() > 4096 || linkTarget.indexOf('\0') >= 0 || bytes != 0) {
+                    throw new IOException("A symbolic link target in the backup manifest is invalid.");
+                }
+            }
+            ActualEntry found = actualByPath.get(path);
+            boolean contentMatches = found != null && (directory
+                    ? found.directory && found.bytes == 0
+                    : !found.directory && found.bytes == bytes
+                            && (symlink ? found.digest.equals(hex(sha256().digest()))
+                                    : found.digest.equals(digest)));
+            if (!contentMatches) throw new IOException("A backup file failed its integrity check: " + path);
+            records.add(new EntryRecord(path, directory, symlink, bytes, digest, mode, modified, linkTarget));
         }
         if (manifestPaths.size() != actual.size()) throw new IOException("The backup contains files not listed in its manifest.");
+        if (!manifestPaths.contains("data/")) throw new IOException("The backup is missing its guest data root directory.");
+        for (EntryRecord link : records) {
+            if (!link.symlink) continue;
+            for (EntryRecord other : records) {
+                if (!other.path.equals(link.path) && other.path.startsWith(link.path + "/")) {
+                    throw new IOException("The backup places a file below a symbolic link: " + link.path);
+                }
+            }
+        }
         return records;
     }
 
     private static void applyMetadata(File staging, List<EntryRecord> records, FileMode fileMode) throws IOException {
+        // Create links only after all ordinary paths have been extracted and validated. A link
+        // can therefore never redirect a later archive write outside the private staging tree.
+        for (EntryRecord entry : records) {
+            if (!entry.symlink) continue;
+            File target = safeTarget(staging, entry.path);
+            if (target.exists() && !target.delete()) throw new IOException("Cannot prepare a symbolic link in restored data.");
+            fileMode.createLink(entry.linkTarget, target);
+        }
         List<EntryRecord> ordered = new ArrayList<>(records);
         ordered.sort((a, b) -> Integer.compare(depth(b.path), depth(a.path)));
         for (EntryRecord entry : ordered) {
+            if (entry.symlink) continue;
             File target = safeTarget(staging, entry.path);
             fileMode.writeMode(target, entry.mode);
             if (entry.modified > 0) target.setLastModified(entry.modified);
