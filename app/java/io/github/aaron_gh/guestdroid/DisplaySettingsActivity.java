@@ -184,8 +184,8 @@ public final class DisplaySettingsActivity extends Activity {
 
     private void updateRendererServiceStatus() {
         String message = rendererPreferences.getString(VirglRendererService.KEY_MESSAGE, null);
-        rendererServiceStatus.setText(message == null
-                ? R.string.display_gpu_service_stopped : message);
+        if (message == null) rendererServiceStatus.setText(R.string.display_gpu_service_stopped);
+        else rendererServiceStatus.setText(message);
     }
 
     private void inspectGuestGraphics() {
