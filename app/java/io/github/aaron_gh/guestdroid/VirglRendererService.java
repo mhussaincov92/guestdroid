@@ -65,54 +65,106 @@ public final class VirglRendererService extends Service {
         socket = new File(home, "virgl.sock");
         log = new File(home, "virgl.log");
         socket.delete();
+        Process launched = null;
         try {
             ProcessBuilder builder = new ProcessBuilder(executable.getAbsolutePath(),
                     "--use-egl-surfaceless", "--use-gles", "--socket-path", socket.getAbsolutePath());
             builder.redirectErrorStream(true);
             builder.redirectOutput(log);
-            server = builder.start();
+            launched = builder.start();
+            // The renderer has no stdin protocol; close the unused pipe just as its reference
+            // Android implementation does.
+            launched.getOutputStream().close();
         } catch (Exception e) {
+            if (launched != null) launched.destroyForcibly();
             Log.e(TAG, "Cannot start the VirGL host renderer", e);
             fail(e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return;
         }
+        server = launched;
         publish("starting", getString(R.string.display_gpu_service_starting));
-        final Process started = server;
+        final Process started = launched;
         new Thread(() -> awaitSocket(started), "GuestDroidVirGLMonitor").start();
     }
 
     private void awaitSocket(Process started) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        boolean listening = false;
         while (System.nanoTime() < deadline && started.isAlive()) {
             if (server != started) return;
             File path = socket;
             if (path != null && path.exists()) {
-                if (server != started) return;
-                String message = getString(R.string.display_gpu_service_listening);
-                publish("listening", message);
-                getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(message));
+                listening = true;
+                break;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 return;
             }
-            try { Thread.sleep(100); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
         }
         if (server != started) return;
-        String details = readLogTail(log);
-        if (!started.isAlive()) {
-            fail("The renderer process exited with code " + started.exitValue()
-                    + (details.isEmpty() ? "" : ". " + details));
-        } else {
-            fail("The renderer did not create its socket within 12 seconds."
-                    + (details.isEmpty() ? "" : " " + details));
+
+        if (!listening) {
+            boolean alive = started.isAlive();
+            if (alive) {
+                started.destroy();
+                try {
+                    if (!started.waitFor(1, TimeUnit.SECONDS)) started.destroyForcibly();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    started.destroyForcibly();
+                }
+            }
+            if (server != started) return;
+            server = null;
+            File path = socket;
+            socket = null;
+            if (path != null) path.delete();
+            String details = readLogTail(log);
+            String reason = alive
+                    ? "The renderer did not create its socket within 12 seconds; the process was stopped."
+                    : "The renderer process exited with code " + started.exitValue();
+            String message = fail(reason + (details.isEmpty() ? "" : ". " + details));
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(message));
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            return;
         }
-        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,
-                notification(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_MESSAGE, "")));
+
+        String message = getString(R.string.display_gpu_service_listening);
+        publish("listening", message);
+        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(message));
+
+        // Keep watching the child. A stale "listening" message is misleading if it exits later.
+        final int exitCode;
+        try {
+            exitCode = started.waitFor();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        if (server != started) return;
+
+        server = null;
+        File path = socket;
+        socket = null;
+        if (path != null) path.delete();
+        String details = readLogTail(log);
+        String failure = fail("The renderer exited unexpectedly with code " + exitCode
+                + (details.isEmpty() ? "" : ". " + details));
+        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(failure));
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
     }
 
-    private void fail(String details) {
-        publish("failed", getString(R.string.display_gpu_service_failed, details));
+    private String fail(String details) {
+        String message = getString(R.string.display_gpu_service_failed, details);
+        publish("failed", message);
+        return message;
     }
 
     private String readLogTail(File file) {

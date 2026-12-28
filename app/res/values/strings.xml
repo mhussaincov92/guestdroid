@@ -4,7 +4,7 @@
     <string name="start_guest">Start Guest</string>
     <string name="display_settings">Display Settings</string>
     <string name="display_resolution_title">Guest display resolution</string>
-    <string name="display_settings_description">Choose how many pixels the Android guest renders. Lower settings reduce the work done by its current software graphics. The picture is enlarged to fill the phone, so edges may look softer. Text and controls keep their usual physical size. Changes apply after the guest is restarted. These settings do not turn on GPU acceleration.</string>
+    <string name="display_settings_description">Choose how many pixels the Android guest renders. Lower settings reduce the work done by its current software graphics. The picture is enlarged to fill the phone, so edges may look softer. Guest density stays unchanged, so text and controls appear physically larger and fewer items fit on screen. Changes apply after the guest is restarted. These settings do not turn on GPU acceleration.</string>
     <string name="display_option_performance">Performance — 50 percent resolution</string>
     <string name="display_option_balanced">Balanced — 67 percent resolution (recommended)</string>
     <string name="display_option_detail">More detail — 83 percent resolution</string>

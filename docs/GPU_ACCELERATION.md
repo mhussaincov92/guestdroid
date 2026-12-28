@@ -13,7 +13,7 @@ The existing `Renderer.java` is not a host-GPU bridge. It installs Google's Swif
 
 ## First performance control: guest display scale
 
-Display Settings now offers 50%, 67%, 83% and 100% framebuffer profiles. The default for a fresh settings store is 67% (Balanced). The scale is applied to the maximum guest panel dimensions passed to gdsup. The host display stretches the resulting image to the phone's full view. Guest density is deliberately unchanged so text and controls do not become physically tiny.
+Display Settings now offers 50%, 67%, 83% and 100% framebuffer profiles. The default for a fresh settings store is 67% (Balanced). The scale is applied to the maximum guest panel dimensions passed to gdsup. The host display stretches the resulting image to the phone's full view. Guest density is deliberately unchanged, so text and controls become physically larger and fewer items fit on screen. This is an accessibility-friendly trade-off as well as a performance setting; image edges become softer at lower scales.
 
 This reduces the number of guest pixels processed by software graphics. It is a pragmatic performance/clarity trade-off, not hardware acceleration. It takes effect after restarting the guest.
 

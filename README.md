@@ -47,7 +47,7 @@ The first start of a version takes longer than later starts, because the guest s
 
 ### Display performance and graphics
 
-Open **Display Settings** from the main screen or the Guest Menu. The Performance, Balanced, More detail and Full resolution profiles set the guest framebuffer to 50%, 67%, 83% or 100% of the phone's maximum display dimensions. The host display scales the image to fit. Guest density is kept unchanged so labels and controls do not become tiny. A lower resolution can reduce software-rendering work, at the cost of some sharpness. Changes apply after restarting the guest.
+Open **Display Settings** from the main screen or the Guest Menu. The Performance, Balanced, More detail and Full resolution profiles set the guest framebuffer to 50%, 67%, 83% or 100% of the phone's maximum display dimensions. The host display scales the image to fit. Guest density is kept unchanged, so text and controls become physically larger and fewer items fit on screen. A lower resolution can reduce software-rendering work, at the cost of some sharpness. Changes apply after restarting the guest.
 
 The phone GPU check creates a small OpenGL ES context from the GuestDroid app and reports the host EGL vendor, renderer and version. The **Start Host VirGL Renderer Test** action starts an optional Android-native VirGL service on a private socket. Both are host-side diagnostics only: the Android guest still uses software graphics until a compatible Mesa `virpipe` client is built and connected. See [GPU acceleration research and design](docs/GPU_ACCELERATION.md) for the renderer investigation.
 
@@ -87,7 +87,8 @@ You need:
 - The Android SDK with build-tools, a platform, CMake and Ninja
 - Android NDK 27.3.13750724
 - A Java Development Kit
-- curl, patch and Python 3
+- Git, Meson, Ninja, pkg-config and Python 3 with Mako
+- curl and patch
 
 To build the APK:
 
@@ -104,7 +105,7 @@ To build the APK:
    tools/build-apk.sh
    ```
 
-The APK is `build/guestdroid.apk`. The build downloads the TalkBack 5 source from the google/talkback repository and the SVOX Pico source from the Android Open Source Project.
+The APK is `build/guestdroid.apk`. The build downloads the TalkBack 5 source from the google/talkback repository and the SVOX Pico source from the Android Open Source Project. It also builds the optional ARM64 VirGL host renderer by default. To skip that experimental component, set `GUESTDROID_BUILD_VIRGL=0` when running the build script. Skipping it does not enable guest GPU acceleration.
 
 ## How GuestDroid works
 
