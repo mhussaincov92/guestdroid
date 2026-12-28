@@ -17,10 +17,10 @@ final class GuestDisplayProfile {
         return DEFAULT_SCALE_PERCENT;
     }
 
-    /** Scale one pixel dimension and round down to an even value for the framebuffer. */
+    /** Scale one pixel dimension to the nearest pixel, then round down to an even framebuffer value. */
     static int scaleDimension(int dimension, int percentage) {
         if (dimension <= 0) return dimension;
-        long scaled = (long) dimension * normaliseScalePercent(percentage) / 100L;
+        long scaled = ((long) dimension * normaliseScalePercent(percentage) + 50L) / 100L;
         int even = (int) (scaled & ~1L);
         return Math.max(2, even);
     }

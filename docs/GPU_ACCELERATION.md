@@ -38,6 +38,8 @@ A viable Goldfish-based route would need:
 3. An Android-side renderer service/library in the GuestDroid app. It would create host EGL contexts, decode guest commands and issue GLES calls using the host Android driver. It must not attempt to load arbitrary private vendor blobs directly.
 4. A framebuffer/resource hand-off to the existing display path, with a safe software fallback when the host renderer cannot initialise.
 
+Goldfish remains worth comparing because Android 7's original emulator-era EGL stack was designed around it. The guest currently has no Goldfish pipe kernel device, however, and GuestDroid's FIFO cannot be used as a drop-in replacement for the required device protocol.
+
 ### VirGL and Android-hosted Linux containers
 
 VirGL is proven in Android-hosted Linux environments. Linux-For-Android documents a path in which Mesa's guest `virpipe` serialises GL commands over a virtio-gpu transport to an Android-side `virgl_test_server_android`, which creates a context through Android EGL/GLES:
@@ -45,9 +47,17 @@ VirGL is proven in Android-hosted Linux environments. Linux-For-Android document
 - https://github.com/pdev-labs/Linux-For-Android/blob/main/docs/ARCHITECTURE.md
 - https://github.com/Container-On-Android/virglrenderer
 
-This is useful evidence that an Android app can host a renderer using its own EGL access. It is not directly reusable in the current GuestDroid guest. Those Linux approaches depend on a guest-side Mesa virpipe driver and a virtio-gpu/DRM device. GuestDroid runs an Android userspace under PRoot with a user-space supervisor; it does not currently provide a Linux kernel DRM driver or a virtio-gpu device. Adding a virgl server alone would therefore leave the guest with no compatible client/device.
+The important detail is that these Android-hosted Linux projects use virglrenderer's **vtest socket transport**: the guest Mesa `virpipe` driver sends its command stream directly over a Unix-domain socket to `virgl_test_server_android`. That path does not need the guest to have a virtio-gpu DRM kernel device. The separate virtio-gpu/DRM integration used by QEMU/AVD is a different transport and would require more kernel-side work.
 
-VirGL may become relevant if GuestDroid later adds a real virtual DRM device or runs a Linux guest with the required kernel support. It is not the shortest route for Android 7 today.
+DroidNative is especially useful evidence for a standalone Android app. Its native build script cross-compiles `virgl_test_server` for Android/Bionic with the NDK, statically links virglrenderer and libepoxy, and packages the executable in the APK's native library directory. Its app starts the server with `--use-egl-surfaceless --use-gles --socket-path ...`; the server uses Android's own EGL/GLES driver. Its documented guest side uses Mesa's `virpipe` driver over that Unix socket.
+
+- https://github.com/DroidNative/DroidNativeApp/blob/main/native-host/build.sh
+- https://github.com/DroidNative/DroidNativeApp/blob/main/app/src/main/kotlin/app/droidnative/env/Virgl.kt
+- https://github.com/DroidNative/DroidNativeApp/blob/main/docs/architecture.md
+
+This is now the most practical host-service proof of concept for GuestDroid. The remaining hard question is the guest client: can we build a Mesa `virpipe` EGL/GLES implementation for the Android 7 guest's Bionic userspace and integrate it with Android's EGL loader, gralloc and SurfaceFlinger? Linux desktop clients working under PRoot do not prove that Android's own EGL loader can use the same libraries.
+
+GuestDroid can expose a short app-private Unix socket through PRoot without a new kernel device, because guest processes share the app UID. The host server can therefore be prototyped independently. The guest renderer must remain software until an Android-native Mesa client can complete a real draw test. A server-only integration would be diagnostic infrastructure, not GPU acceleration.
 
 ### The Moto G55 PowerVR driver
 
@@ -62,10 +72,11 @@ The sensible first attempt is to use the phone's already-installed Android EGL/G
 ## Proposed implementation sequence
 
 1. **Completed in this change:** add screen-resolution profiles, preserve density, and add a host EGL/GLES capability probe.
-2. **Next proof of concept:** build a minimal Android-side renderer service/library and a local socket transport test that can create a context, receive a small command packet, draw a test surface and return a result. Keep this independent of the guest boot path.
-3. **Guest integration prototype:** build or adapt the Android 7 Goldfish guest EGL/GLES encoder and prove a single GLES clear/draw operation can travel through the transport.
-4. **Protocol and resource work:** add context management, buffers, fences/synchronisation, surface resize, error reporting and clean shutdown. Only then consider wiring the path into SurfaceFlinger and the guest gralloc/HWC.
-5. **Later guest APIs:** evaluate gfxstream and/or VirGL separately for newer guests; do not assume one backend supports every Android guest version.
+2. **Host renderer proof of concept:** build/package DroidNative's NDK-based `virgl_test_server` approach in GuestDroid and add a managed Android service that starts and stops it on an app-private Unix socket. Test that it opens a host EGL/GLES context on the Moto and accepts a local client before changing guest graphics.
+3. **Guest integration prototype:** build Mesa's `virpipe` client for Android/Bionic and determine whether it can be integrated into the Android 7 EGL loader / gralloc path. Prove one GLES clear/draw call reaches the host server and returns a rendered frame.
+4. **Compare Goldfish:** prototype its guest EGL encoder and the actual qemu-pipe service protocol only if Mesa integration is blocked or a more direct Android 7 guest path proves simpler.
+5. **Protocol and resource work:** add context management, buffers, fences/synchronisation, surface resize, error reporting and clean shutdown. Only then wire the path into SurfaceFlinger and guest gralloc/HWC.
+6. **Later guest APIs:** evaluate gfxstream or the Android 11+ Goldfish stack separately; do not assume one backend supports every Android guest version.
 6. **Acceptance gates:** retain software rendering as the default fallback; never enable the GPU path unless its host context, guest handshake and first-frame tests all pass. Verify TalkBack/SandFly, touch-coordinate mapping, screen rotation, app lifecycle, guest restart and thermal/memory impact on real hardware.
 
 ## Safety and compatibility rules
