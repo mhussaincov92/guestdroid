@@ -18,7 +18,7 @@
     <string name="display_guest_graphics_description">Read-only inspection of the installed Android guest. It checks its graphics boot setting and looks for existing Goldfish emulator graphics libraries. This does not change the guest or enable GPU rendering.</string>
     <string name="display_guest_graphics_probe">Inspect Installed Guest Graphics</string>
     <string name="display_guest_graphics_checking">Inspecting the installed guest graphics files. No files will be changed.</string>
-    <string name="display_gpu_service_description">Experimental host-side renderer test. It starts a VirGL server using Android's own EGL/GLES driver on a private app socket. This does not accelerate the Android guest yet: a compatible Mesa virpipe client still has to be built and connected.</string>
+    <string name="display_gpu_service_description">Experimental host-side renderer test. It starts a VirGL server using Android\'s own EGL/GLES driver on a private app socket. This does not accelerate the Android guest yet: a compatible Mesa virpipe client still has to be built and connected.</string>
     <string name="display_gpu_service_start">Start Host VirGL Renderer Test</string>
     <string name="display_gpu_service_stop">Stop Host VirGL Renderer Test</string>
     <string name="display_gpu_service_title">GuestDroid Host Renderer Test</string>
