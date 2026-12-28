@@ -14,6 +14,15 @@
     <string name="display_renderer_title">Graphics renderer</string>
     <string name="display_renderer_status">Current guest renderer: software graphics. Host GPU rendering is being investigated and is not enabled yet.</string>
     <string name="display_gpu_probe">Check Phone GPU Access</string>
+    <string name="display_gpu_service_description">Experimental host-side renderer test. It starts a VirGL server using Android's own EGL/GLES driver on a private app socket. This does not accelerate the Android guest yet: a compatible Mesa virpipe client still has to be built and connected.</string>
+    <string name="display_gpu_service_start">Start Host VirGL Renderer Test</string>
+    <string name="display_gpu_service_stop">Stop Host VirGL Renderer Test</string>
+    <string name="display_gpu_service_title">GuestDroid Host Renderer Test</string>
+    <string name="display_gpu_service_channel">GuestDroid graphics renderer test</string>
+    <string name="display_gpu_service_starting">Starting the host VirGL renderer service. The guest remains software-rendered.</string>
+    <string name="display_gpu_service_listening">Host VirGL renderer is listening on its private socket. This confirms the host service is running; guest GPU acceleration is not active until its Mesa client is connected.</string>
+    <string name="display_gpu_service_stopped">Host VirGL renderer test is stopped. The Android guest remains on its software graphics path.</string>
+    <string name="display_gpu_service_failed">Host VirGL renderer could not start: %1$s</string>
     <string name="display_gpu_checking">Checking whether GuestDroid can create an OpenGL ES context on the phone...</string>
     <string name="display_gpu_available">Phone EGL context created. Vendor: %1$s. Renderer: %2$s. OpenGL ES: %3$s. %4$s</string>
     <string name="display_gpu_hardware_path">The app can reach a hardware-looking host renderer. The Android guest is not connected to it yet.</string>

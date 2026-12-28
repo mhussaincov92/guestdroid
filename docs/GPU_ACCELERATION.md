@@ -55,7 +55,9 @@ DroidNative is especially useful evidence for a standalone Android app. Its nati
 - https://github.com/DroidNative/DroidNativeApp/blob/main/app/src/main/kotlin/app/droidnative/env/Virgl.kt
 - https://github.com/DroidNative/DroidNativeApp/blob/main/docs/architecture.md
 
-This is now the most practical host-service proof of concept for GuestDroid. The remaining hard question is the guest client: can we build a Mesa `virpipe` EGL/GLES implementation for the Android 7 guest's Bionic userspace and integrate it with Android's EGL loader, gralloc and SurfaceFlinger? Linux desktop clients working under PRoot do not prove that Android's own EGL loader can use the same libraries.
+This is now the most practical host-service proof of concept for GuestDroid. GuestDroid now builds the Android-side `virgl_test_server` executable and provides an optional foreground service that launches it with `--use-egl-surfaceless --use-gles` on a short app-private Unix socket. The service reports whether the socket is listening and keeps a log for diagnostics.
+
+The remaining hard question is the guest client: can we build a Mesa `virpipe` EGL/GLES implementation for the Android 7 guest's Bionic userspace and integrate it with Android's EGL loader, gralloc and SurfaceFlinger? Linux desktop clients working under PRoot do not prove that Android's own EGL loader can use the same libraries. The new host service is therefore **not yet GPU acceleration**; it is the independently testable host half of the connection.
 
 GuestDroid can expose a short app-private Unix socket through PRoot without a new kernel device, because guest processes share the app UID. The host server can therefore be prototyped independently. The guest renderer must remain software until an Android-native Mesa client can complete a real draw test. A server-only integration would be diagnostic infrastructure, not GPU acceleration.
 
@@ -71,9 +73,9 @@ The sensible first attempt is to use the phone's already-installed Android EGL/G
 
 ## Proposed implementation sequence
 
-1. **Completed in this change:** add screen-resolution profiles, preserve density, and add a host EGL/GLES capability probe.
-2. **Host renderer proof of concept:** build/package DroidNative's NDK-based `virgl_test_server` approach in GuestDroid and add a managed Android service that starts and stops it on an app-private Unix socket. Test that it opens a host EGL/GLES context on the Moto and accepts a local client before changing guest graphics.
-3. **Guest integration prototype:** build Mesa's `virpipe` client for Android/Bionic and determine whether it can be integrated into the Android 7 EGL loader / gralloc path. Prove one GLES clear/draw call reaches the host server and returns a rendered frame.
+1. **Completed:** add screen-resolution profiles, preserve density, and add a host EGL/GLES capability probe.
+2. **Implemented in this change, pending Android-device validation:** build/package DroidNative's NDK-based `virgl_test_server` approach in GuestDroid and add a managed foreground service that starts/stops it on an app-private Unix socket. Confirm its listening state and inspect its log using the Moto G55 before changing guest graphics.
+3. **Next:** build Mesa's `virpipe` client for Android/Bionic and determine whether it can be integrated into the Android 7 EGL loader / gralloc path. Prove one GLES clear/draw call reaches the host server and returns a rendered frame.
 4. **Compare Goldfish:** prototype its guest EGL encoder and the actual qemu-pipe service protocol only if Mesa integration is blocked or a more direct Android 7 guest path proves simpler.
 5. **Protocol and resource work:** add context management, buffers, fences/synchronisation, surface resize, error reporting and clean shutdown. Only then wire the path into SurfaceFlinger and guest gralloc/HWC.
 6. **Later guest APIs:** evaluate gfxstream or the Android 11+ Goldfish stack separately; do not assume one backend supports every Android guest version.
@@ -84,5 +86,7 @@ The sensible first attempt is to use the phone's already-installed Android EGL/G
 - Do not expose host `/dev/dri`, GPU kernel devices or private vendor libraries directly to guest apps.
 - Do not change the current software-rendering boot properties until a functioning renderer handshake is demonstrated.
 - Treat guest command streams as untrusted input. Validate packet lengths, handles, resource sizes and command opcodes; isolate renderer failures from the Android host app.
+- Keep the renderer server on an app-private Unix socket; do not expose it on TCP or forward it outside the app.
+- Keep server startup opt-in until the guest-side client is operational; stop it when not needed to avoid unnecessary background CPU and memory use.
 - Make the host renderer optional and fail closed to the existing software framebuffer.
 - Keep the display-resolution setting available even when the GPU backend is unavailable.

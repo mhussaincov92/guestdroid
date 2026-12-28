@@ -13,6 +13,11 @@ proot=${PROOT_LIBS:-$root/build/proot-libs}
 out=$root/build/apk
 rm -rf "$out" && mkdir -p "$out/lib/arm64-v8a" "$out/gen" "$out/classes" "$out/assets"
 
+if [ "${GUESTDROID_BUILD_VIRGL:-1}" = "1" ]; then
+    "$root/native/virgl/build.sh"
+    test -s "$root/build/virgl/libvirgl-server.so"
+    cp "$root/build/virgl/libvirgl-server.so" "$out/lib/arm64-v8a/libvirgl-server.so"
+fi
 "$root/native/gdsup/build.sh" "$out/bin" >/dev/null
 cp "$out/bin/gdsup" "$out/lib/arm64-v8a/libgdsup.so"
 cp "$proot/libproot.so" "$proot/libproot-loader.so" "$out/lib/arm64-v8a/"

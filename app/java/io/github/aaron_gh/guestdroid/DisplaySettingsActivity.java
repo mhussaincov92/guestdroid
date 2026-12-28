@@ -1,6 +1,7 @@
 package io.github.aaron_gh.guestdroid;
 
 import android.app.Activity;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,12 +16,19 @@ import android.widget.TextView;
 public final class DisplaySettingsActivity extends Activity {
     private int selectedPercent = GuestDisplayProfile.DEFAULT_SCALE_PERCENT;
     private TextView status;
+    private TextView rendererServiceStatus;
+    private SharedPreferences rendererPreferences;
+    private final SharedPreferences.OnSharedPreferenceChangeListener rendererPreferenceListener =
+            (preferences, key) -> {
+                if (VirglRendererService.KEY_MESSAGE.equals(key)) runOnUiThread(this::updateRendererServiceStatus);
+            };
     private Button probeButton;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         setTitle(R.string.display_settings);
+        rendererPreferences = getSharedPreferences(VirglRendererService.PREFS, MODE_PRIVATE);
 
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
         LinearLayout content = new LinearLayout(this);
@@ -70,6 +78,28 @@ public final class DisplaySettingsActivity extends Activity {
         rendererStatus.setText(R.string.display_renderer_status);
         content.addView(rendererStatus);
 
+        TextView serviceExplanation = new TextView(this);
+        serviceExplanation.setText(R.string.display_gpu_service_description);
+        serviceExplanation.setPadding(0, pad / 2, 0, pad / 2);
+        content.addView(serviceExplanation);
+
+        Button startRenderer = new Button(this);
+        startRenderer.setText(R.string.display_gpu_service_start);
+        startRenderer.setOnClickListener(v -> startRendererService());
+        content.addView(startRenderer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button stopRenderer = new Button(this);
+        stopRenderer.setText(R.string.display_gpu_service_stop);
+        stopRenderer.setOnClickListener(v -> stopRendererService());
+        content.addView(stopRenderer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        rendererServiceStatus = new TextView(this);
+        rendererServiceStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        rendererServiceStatus.setPadding(0, pad / 2, 0, pad);
+        content.addView(rendererServiceStatus);
+
         probeButton = new Button(this);
         probeButton.setText(R.string.display_gpu_probe);
         probeButton.setOnClickListener(v -> checkPhoneGpu());
@@ -101,6 +131,37 @@ public final class DisplaySettingsActivity extends Activity {
         getSharedPreferences(GuestDisplayProfile.PREFERENCES, MODE_PRIVATE).edit()
                 .putInt(GuestDisplayProfile.SCALE_KEY, selectedPercent).apply();
         status.setText(R.string.display_saved);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        rendererPreferences.registerOnSharedPreferenceChangeListener(rendererPreferenceListener);
+        updateRendererServiceStatus();
+    }
+
+    @Override
+    protected void onPause() {
+        rendererPreferences.unregisterOnSharedPreferenceChangeListener(rendererPreferenceListener);
+        super.onPause();
+    }
+
+    private void startRendererService() {
+        startForegroundService(new android.content.Intent(this, VirglRendererService.class)
+                .setAction(VirglRendererService.ACTION_START));
+        rendererServiceStatus.setText(R.string.display_gpu_service_starting);
+    }
+
+    private void stopRendererService() {
+        startService(new android.content.Intent(this, VirglRendererService.class)
+                .setAction(VirglRendererService.ACTION_STOP));
+        rendererServiceStatus.setText(R.string.display_gpu_service_stopped);
+    }
+
+    private void updateRendererServiceStatus() {
+        String message = rendererPreferences.getString(VirglRendererService.KEY_MESSAGE, null);
+        rendererServiceStatus.setText(message == null
+                ? R.string.display_gpu_service_stopped : message);
     }
 
     private void checkPhoneGpu() {

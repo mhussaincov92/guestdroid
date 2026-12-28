@@ -53,6 +53,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Runs a guest Android system" />
         </service>
+        <service
+            android:name=".VirglRendererService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the optional host-side VirGL graphics renderer test for GuestDroid" />
+        </service>
         <provider
             android:name=".StorageProvider"
             android:authorities="io.github.aaron_gh.guestdroid.storage"

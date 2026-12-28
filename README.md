@@ -49,7 +49,7 @@ The first start of a version takes longer than later starts, because the guest s
 
 Open **Display Settings** from the main screen or the Guest Menu. The Performance, Balanced, More detail and Full resolution profiles set the guest framebuffer to 50%, 67%, 83% or 100% of the phone's maximum display dimensions. The host display scales the image to fit. Guest density is kept unchanged so labels and controls do not become tiny. A lower resolution can reduce software-rendering work, at the cost of some sharpness. Changes apply after restarting the guest.
 
-The phone GPU check creates a small OpenGL ES context from the GuestDroid app and reports the host EGL vendor, renderer and version. It is a diagnostic only: it does not mean Android inside the guest is hardware accelerated. The guest still uses its software graphics path. See [GPU acceleration research and design](docs/GPU_ACCELERATION.md) for the renderer investigation.
+The phone GPU check creates a small OpenGL ES context from the GuestDroid app and reports the host EGL vendor, renderer and version. The **Start Host VirGL Renderer Test** action starts an optional Android-native VirGL service on a private socket. Both are host-side diagnostics only: the Android guest still uses software graphics until a compatible Mesa `virpipe` client is built and connected. See [GPU acceleration research and design](docs/GPU_ACCELERATION.md) for the renderer investigation.
 
 ### Guest Menu
 
