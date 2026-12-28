@@ -374,7 +374,7 @@ final class GuestDataBackup {
             throw new IOException("This backup format is not supported.");
         }
         if (!versionId.equals(p.getProperty("version_id")) || !apiLevel.equals(p.getProperty("api_level"))
-                || !imageSha1.equals(p.getProperty("image_sha1"))) {
+                || !imageSha1.equalsIgnoreCase(p.getProperty("image_sha1"))) {
             throw new IOException("This backup belongs to a different Android image revision or version.");
         }
         int count = parseInt(p.getProperty("entry_count"), "entry count");
@@ -550,7 +550,7 @@ final class GuestDataBackup {
 
     private static void requireIdentity(String versionId, String apiLevel, String imageSha1) throws IOException {
         if (versionId == null || versionId.isEmpty() || apiLevel == null || apiLevel.isEmpty()
-                || imageSha1 == null || !imageSha1.matches("[0-9a-f]{40}")) {
+                || imageSha1 == null || !imageSha1.matches("(?i)[0-9a-f]{40}")) {
             throw new IOException("The exact installed Android image could not be identified.");
         }
     }
