@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -41,6 +42,17 @@ final class GuestDataBackup {
     private static final String STAGING_NAME = ".guestdroid-restore";
     private static final String JOURNAL_NAME = ".guestdroid-restore-in-progress";
     private static final String PREVIOUS_NAME = "data.guestdroid-previous";
+    private static final AtomicBoolean OPERATION_IN_PROGRESS = new AtomicBoolean();
+
+    static boolean isOperationInProgress() {
+        return OPERATION_IN_PROGRESS.get();
+    }
+
+    private static void beginOperation() throws IOException {
+        if (!OPERATION_IN_PROGRESS.compareAndSet(false, true)) {
+            throw new IOException("Another guest-data operation is already running.");
+        }
+    }
 
     interface FileMode {
         int readMode(File file) throws IOException;
@@ -100,6 +112,16 @@ final class GuestDataBackup {
     }
 
     static Summary createBackup(File dataDirectory, String versionId, String apiLevel,
+            OutputStream destination, FileMode fileMode, Progress progress) throws IOException {
+        beginOperation();
+        try {
+            return createBackupInternal(dataDirectory, versionId, apiLevel, destination, fileMode, progress);
+        } finally {
+            OPERATION_IN_PROGRESS.set(false);
+        }
+    }
+
+    private static Summary createBackupInternal(File dataDirectory, String versionId, String apiLevel,
             OutputStream destination, FileMode fileMode, Progress progress) throws IOException {
         requireIdentity(versionId, apiLevel);
         if (destination == null || fileMode == null) throw new IOException("Backup destination is unavailable.");
@@ -196,6 +218,16 @@ final class GuestDataBackup {
 
     static Summary restoreBackup(InputStream source, File versionDirectory, String versionId, String apiLevel,
             FileMode fileMode, Progress progress) throws IOException {
+        beginOperation();
+        try {
+            return restoreBackupInternal(source, versionDirectory, versionId, apiLevel, fileMode, progress);
+        } finally {
+            OPERATION_IN_PROGRESS.set(false);
+        }
+    }
+
+    private static Summary restoreBackupInternal(InputStream source, File versionDirectory, String versionId,
+            String apiLevel, FileMode fileMode, Progress progress) throws IOException {
         requireIdentity(versionId, apiLevel);
         if (source == null || fileMode == null) throw new IOException("Backup file is unavailable.");
         recoverInterruptedRestore(versionDirectory);
