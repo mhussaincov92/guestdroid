@@ -57,14 +57,14 @@ final class GuestDataBackup {
         guestSessionActive = false;
     }
 
-    private static synchronized void beginOperation() throws IOException {
+    static synchronized void beginOperation() throws IOException {
         if (operationInProgress || guestSessionActive) {
             throw new IOException("Stop the guest before backing up or restoring its data.");
         }
         operationInProgress = true;
     }
 
-    private static synchronized void endOperation() {
+    static synchronized void endOperation() {
         operationInProgress = false;
     }
 
