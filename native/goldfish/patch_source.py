@@ -212,8 +212,8 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
                        "validate GLES 1 element-buffer offset before encoding")
     one = replace_once(
         one,
-        "    }\\n}\\n\\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
-        "    }\\n    return true;\\n}\\n\\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
+        "    }\n}\n\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
+        "    }\n    return true;\n}\n\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
         "return successful GLES 1 draw preparation",
     )
     one = replace_once(one, "    ctx->sendVertexData(first, count);",
