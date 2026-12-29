@@ -17,7 +17,7 @@ Display Settings now offers 50%, 67%, 83% and 100% framebuffer profiles. The def
 
 This reduces the number of guest pixels processed by software graphics. It is a pragmatic performance/clarity trade-off, not hardware acceleration. It takes effect after restarting the guest.
 
-The settings screen also has a host EGL/GLES probe. It creates a tiny off-screen EGL pbuffer context from the app process and reports `GL_VENDOR`, `GL_RENDERER` and `GL_VERSION`. This establishes whether the app can reach a host graphics driver. It does not connect guest rendering to that driver, and the returned renderer string must be examined on the actual Moto G55 before classifying its GPU path.
+The settings screen also has a read-only host EGL/GLES probe. It creates GLES 2 and GLES 1 contexts using EGL configurations that support both window and pbuffer surfaces, then reports `GL_VENDOR`, `GL_RENDERER` and `GL_VERSION`. It checks the exact initial Goldfish `libOpenglRender` requirements found in AOSP's `FrameBuffer::initialize`: `EGL_KHR_gl_texture_2D_image` and `GL_OES_EGL_image` from both GLES 1 and GLES 2. A passing result means the phone's EGL driver meets those initial prerequisites; it does not prove the complete host renderer can be built, that all later extensions are present, or that guest commands are connected. The live Moto G55 result must be collected from the updated app before choosing the next renderer build.
 
 ## CPU, memory and accessibility behaviour
 
@@ -131,7 +131,7 @@ The sensible first attempt is to use the phone's already-installed Android EGL/G
 
 ## Proposed implementation sequence
 
-1. **Completed:** add screen-resolution profiles, preserve density, and add a host EGL/GLES capability probe.
+1. **Completed:** add screen-resolution profiles, preserve density, and add a host EGL/GLES probe that also checks the initial Goldfish EGL/GLES prerequisites. Device validation of the expanded probe is pending.
 2. **Implemented, pending device validation:** package DroidNative's Android-native VirGL test server and add an optional foreground service on an app-private Unix socket. A listening socket alone does not prove GPU rendering.
 3. **Inspect the actual Android 7 image:** use the new read-only guest graphics diagnostic to determine whether Goldfish EGL/GLES encoders are present and what graphics configuration the image selects.
 4. **Choose and prove one guest path:** if Goldfish encoders are present, test the API24-era Goldfish TCP transport with a loopback-only host renderer; otherwise build Mesa's Android/Bionic `virpipe` client and test one GLES clear/draw call through the VirGL socket.
