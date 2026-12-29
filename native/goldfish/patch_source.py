@@ -721,21 +721,28 @@ def main() -> None:
     root = Path(sys.argv[1])
     common = root / "tools/emulator/opengl/shared/OpenglCodecCommon"
     system = root / "tools/emulator/opengl/system/OpenglSystemCommon"
+    renderer = root / "tools/emulator/opengl/host/libs/libOpenglRender"
     patch_emugen(root / "tools/emulator/opengl/host/tools/emugen/main.cpp")
     patch_guest_encoders(
         root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp",
         root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp",
     )
     patch_client(system / "HostConnection.cpp")
-    patch_server(root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp")
-    patch_renderer_platform_types(root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
-    patch_renderer_thread_info(root / "tools/emulator/opengl/host/libs/libOpenglRender/ThreadInfo.cpp")
-    patch_renderer_api(root / "tools/emulator/opengl/host/libs/libOpenglRender/render_api.cpp")
-    patch_renderer_lifetime(\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp",\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.h",\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.cpp",\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.h",\n    )
+    patch_server(renderer / "RenderServer.cpp")
+    patch_renderer_platform_types(
+        root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
+    patch_renderer_thread_info(renderer / "ThreadInfo.cpp")
+    patch_renderer_api(renderer / "render_api.cpp")
+    patch_renderer_lifetime(
+        renderer / "RenderServer.cpp",
+        renderer / "RenderServer.h",
+        renderer / "RenderThread.cpp",
+        renderer / "RenderThread.h",
+    )
     patch_tcp_stream(common / "TcpStream.cpp")
     patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
     patch_shared_group(common / "GLSharedGroup.h", common / "GLSharedGroup.cpp")
-    print("Applied the pinned GuestDroid loopback, NDK socket, TLS, STL and 64-bit offset compatibility patches.")
+    print("Applied pinned GuestDroid loopback, NDK, renderer lifecycle and 64-bit offset patches.")
 
 if __name__ == "__main__":
     main()
