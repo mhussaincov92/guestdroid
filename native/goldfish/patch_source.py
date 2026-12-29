@@ -305,9 +305,11 @@ static void removePointer(Map &values, const Key &key)
     m_programs.removeItem(program);"""
     s = replace_once(s, old_program_delete, "    removePointer(m_programs, program);",
                      "remove shared program metadata")
-    s = replace_once(s, "android::List<GLuint>::iterator iter;",
-                     "std::list<GLuint>::iterator iter;",
-                     "use standard shader list iterator")
+    iterator_declaration = "android::List<GLuint>::iterator iter;"
+    iterator_count = s.count(iterator_declaration)
+    if iterator_count != 2:
+        raise SystemExit(f"use standard shader list iterator: expected two source matches, found {iterator_count}")
+    s = s.replace(iterator_declaration, "std::list<GLuint>::iterator iter;")
 
     if "android::" in s or "m_programs.removeItem" in s or "m_buffers.valueFor" in s:
         raise SystemExit("libutils shared-group symbols remain after the NDK compatibility patch")
