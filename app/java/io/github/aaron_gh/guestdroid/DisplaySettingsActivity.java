@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -25,6 +26,12 @@ public final class DisplaySettingsActivity extends Activity {
                 if (VirglRendererService.KEY_MESSAGE.equals(key)) runOnUiThread(this::updateRendererServiceStatus);
             };
     private Button probeButton;
+    private TextView goldfishRendererStatus;
+    private android.content.SharedPreferences goldfishRendererPreferences;
+    private final SharedPreferences.OnSharedPreferenceChangeListener goldfishPreferenceListener =
+            (preferences, key) -> {
+                if (GoldfishRenderer.KEY_STATUS.equals(key)) updateGoldfishRendererStatus();
+            };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -79,6 +86,37 @@ public final class DisplaySettingsActivity extends Activity {
         TextView rendererStatus = new TextView(this);
         rendererStatus.setText(R.string.display_renderer_status);
         content.addView(rendererStatus);
+
+        TextView goldfishHeading = new TextView(this);
+        goldfishHeading.setText(R.string.display_goldfish_heading);
+        goldfishHeading.setTextSize(20);
+        goldfishHeading.setAccessibilityHeading(true);
+        goldfishHeading.setPadding(0, pad, 0, pad / 2);
+        content.addView(goldfishHeading);
+
+        TextView goldfishExplanation = new TextView(this);
+        goldfishExplanation.setText(R.string.display_goldfish_description);
+        goldfishExplanation.setPadding(0, 0, 0, pad / 2);
+        content.addView(goldfishExplanation);
+
+        CheckBox goldfishToggle = new CheckBox(this);
+        goldfishToggle.setText(R.string.display_goldfish_toggle);
+        goldfishToggle.setContentDescription(getString(R.string.display_goldfish_toggle_accessibility));
+        goldfishToggle.setChecked(GoldfishRenderer.isEnabled(this));
+        goldfishToggle.setOnCheckedChangeListener((button, checked) -> {
+            GoldfishRenderer.setEnabled(this, checked);
+            goldfishRendererStatus.setText(checked
+                    ? R.string.display_goldfish_restart_enabled
+                    : R.string.display_goldfish_restart_disabled);
+        });
+        content.addView(goldfishToggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        goldfishRendererStatus = new TextView(this);
+        goldfishRendererStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        goldfishRendererStatus.setPadding(0, pad / 2, 0, pad / 2);
+        content.addView(goldfishRendererStatus);
+        updateGoldfishRendererStatus();
 
         TextView guestGraphicsHeading = new TextView(this);
         guestGraphicsHeading.setText(R.string.display_guest_graphics_heading);
@@ -161,13 +199,30 @@ public final class DisplaySettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         rendererPreferences.registerOnSharedPreferenceChangeListener(rendererPreferenceListener);
+        goldfishRendererPreferences = getSharedPreferences(GoldfishRenderer.PREFERENCES, MODE_PRIVATE);
+        goldfishRendererPreferences.registerOnSharedPreferenceChangeListener(goldfishPreferenceListener);
         updateRendererServiceStatus();
+        updateGoldfishRendererStatus();
     }
 
     @Override
     protected void onPause() {
         rendererPreferences.unregisterOnSharedPreferenceChangeListener(rendererPreferenceListener);
+        if (goldfishRendererPreferences != null) {
+            goldfishRendererPreferences.unregisterOnSharedPreferenceChangeListener(goldfishPreferenceListener);
+        }
         super.onPause();
+    }
+
+    private void updateGoldfishRendererStatus() {
+        String message = GoldfishRenderer.status(this);
+        if (message == null || message.isEmpty()) {
+            goldfishRendererStatus.setText(GoldfishRenderer.isEnabled(this)
+                    ? R.string.display_goldfish_restart_enabled
+                    : R.string.display_goldfish_restart_disabled);
+        } else {
+            goldfishRendererStatus.setText(message);
+        }
     }
 
     private void startRendererService() {
