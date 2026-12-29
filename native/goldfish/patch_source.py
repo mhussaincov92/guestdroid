@@ -511,6 +511,9 @@ def patch_os_thread(path: Path) -> None:
     text = replace_once(text, "    self->m_exitStatus = (int)ret;",
                         "    self->m_exitStatus = static_cast<int>(reinterpret_cast<intptr_t>(ret));",
                         "recover POSIX thread result at pointer width")
+    text = replace_once(text, "        *exitStatus = (int)ret;",
+                        "        *exitStatus = static_cast<int>(ret);",
+                        "cast the original int thread result explicitly")
     path.write_text(text, encoding="utf-8")
 
 
