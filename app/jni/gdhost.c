@@ -101,6 +101,11 @@ static void report_display_perf(uint64_t now_ns) {
 static void attach_goldfish_surface_locked(void) {
 	if (!goldfish_requested || !goldfish_server_ready || !window || goldfish_surface_active) return;
 	if (guestdroid_goldfish_attach(window, goldfish_width, goldfish_height, goldfish_rotation)) {
+		if (!guestdroid_goldfish_set_crop(crop_x, crop_y, crop_w, crop_h)) {
+			guestdroid_goldfish_detach();
+			LOGI("Goldfish crop update failed; retaining the software presenter");
+			return;
+		}
 		goldfish_surface_active = 1;
 		window_configured = 1;
 		LOGI("Goldfish renderer now owns the guest display SurfaceView");
@@ -240,6 +245,11 @@ Java_io_github_aaron_1gh_guestdroid_Native_setCrop(JNIEnv *env, jclass c, jint x
 	crop_w = (uint32_t)w;
 	crop_h = (uint32_t)h;
 	window_configured = 0;
+	if (goldfish_requested && goldfish_server_ready
+			&& !guestdroid_goldfish_set_crop(crop_x, crop_y, crop_w, crop_h)) {
+		goldfish_surface_active = 0;
+		LOGI("Goldfish could not recreate the cropped display surface");
+	}
 	draw_locked();
 	pthread_mutex_unlock(&lock);
 }
