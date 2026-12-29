@@ -14,6 +14,12 @@ final class Native {
 
     static native void setSurface(Object surface);
 
+    /**
+     * Starts or stops the experimental in-process Goldfish renderer. Enabling succeeds only
+     * when the Android EGL/GLES server and the current GuestView Surface are ready.
+     */
+    static native boolean configureGoldfishRenderer(boolean enabled, int framebufferWidth, int framebufferHeight);
+
     /** Guest display width and height in pixels; zeros before the guest framebuffer exists. */
     static native int[] displaySize();
 
