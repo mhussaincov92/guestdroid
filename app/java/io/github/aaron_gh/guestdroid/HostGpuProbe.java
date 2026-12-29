@@ -5,33 +5,53 @@ import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
 import android.opengl.EGLDisplay;
 import android.opengl.EGLSurface;
+import android.opengl.GLES10;
 import android.opengl.GLES20;
 
 /**
- * Checks whether the host Android app can create an EGL/GLES context.
- * This is a host-driver diagnostic, not a guest renderer or an acceleration switch.
+ * Checks host EGL/GLES access and the EGL/GLES capabilities required by the
+ * current Goldfish libOpenglRender framebuffer initialisation path.
+ *
+ * This is a read-only host-driver diagnostic, not a guest renderer or an
+ * acceleration switch. Passing these checks is necessary, not sufficient,
+ * for a working guest-to-host renderer bridge.
  */
 final class HostGpuProbe {
     static final class Result {
         final boolean available;
         final boolean hardwareRenderer;
+        final boolean goldfishHostRequirementsMet;
         final String vendor;
         final String renderer;
         final String version;
+        final String missingGoldfishRequirements;
         final String error;
 
-        private Result(boolean available, boolean hardwareRenderer, String vendor,
-                String renderer, String version, String error) {
+        private Result(boolean available, boolean hardwareRenderer,
+                boolean goldfishHostRequirementsMet, String vendor, String renderer,
+                String version, String missingGoldfishRequirements, String error) {
             this.available = available;
             this.hardwareRenderer = hardwareRenderer;
+            this.goldfishHostRequirementsMet = goldfishHostRequirementsMet;
             this.vendor = vendor;
             this.renderer = renderer;
             this.version = version;
+            this.missingGoldfishRequirements = missingGoldfishRequirements;
             this.error = error;
         }
 
         static Result failed(String message) {
-            return new Result(false, false, "", "", "", message);
+            return new Result(false, false, false, "", "", "", "", message);
+        }
+    }
+
+    private static final class ContextResources {
+        final EGLContext context;
+        final EGLSurface surface;
+
+        ContextResources(EGLContext context, EGLSurface surface) {
+            this.context = context;
+            this.surface = surface;
         }
     }
 
@@ -51,63 +71,136 @@ final class HostGpuProbe {
                     + Integer.toHexString(EGL14.eglGetError()) + ").");
         }
 
-        EGLContext context = EGL14.EGL_NO_CONTEXT;
-        EGLSurface surface = EGL14.EGL_NO_SURFACE;
+        ContextResources es2 = null;
+        ContextResources es1 = null;
         try {
-            int[] configAttributes = {
-                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                    EGL14.EGL_RED_SIZE, 8,
-                    EGL14.EGL_GREEN_SIZE, 8,
-                    EGL14.EGL_BLUE_SIZE, 8,
-                    EGL14.EGL_NONE
-            };
-            EGLConfig[] configs = new EGLConfig[1];
-            int[] count = new int[1];
-            if (!EGL14.eglChooseConfig(display, configAttributes, 0, configs, 0, 1, count, 0)
-                    || count[0] == 0) {
-                return Result.failed("No OpenGL ES 2 pbuffer configuration is available (EGL error 0x"
-                        + Integer.toHexString(EGL14.eglGetError()) + ").");
-            }
+            String eglExtensions = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS);
 
-            int[] contextAttributes = { EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE };
-            context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT,
-                    contextAttributes, 0);
-            if (context == null || context == EGL14.EGL_NO_CONTEXT) {
-                return Result.failed("eglCreateContext failed (EGL error 0x"
-                        + Integer.toHexString(EGL14.eglGetError()) + ").");
+            EGLConfig es2Config = chooseConfig(display, EGL14.EGL_OPENGL_ES2_BIT);
+            if (es2Config == null) {
+                return Result.failed("No EGL config supports both window and pbuffer surfaces with GLES 2.");
             }
-
-            int[] surfaceAttributes = { EGL14.EGL_WIDTH, 16, EGL14.EGL_HEIGHT, 16, EGL14.EGL_NONE };
-            surface = EGL14.eglCreatePbufferSurface(display, configs[0], surfaceAttributes, 0);
-            if (surface == null || surface == EGL14.EGL_NO_SURFACE) {
-                return Result.failed("eglCreatePbufferSurface failed (EGL error 0x"
-                        + Integer.toHexString(EGL14.eglGetError()) + ").");
-            }
-            if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
-                return Result.failed("eglMakeCurrent failed (EGL error 0x"
+            es2 = createContext(display, es2Config, 2);
+            if (es2 == null) {
+                return Result.failed("Could not create a GLES 2 context on a window-and-pbuffer EGL config (EGL error 0x"
                         + Integer.toHexString(EGL14.eglGetError()) + ").");
             }
 
             String vendor = GLES20.glGetString(GLES20.GL_VENDOR);
             String renderer = GLES20.glGetString(GLES20.GL_RENDERER);
             String version = GLES20.glGetString(GLES20.GL_VERSION);
+            String es2Extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS);
+            releaseContext(display, es2);
+            es2 = null;
+
             if (vendor == null || renderer == null || version == null) {
-                return Result.failed("The host driver returned an incomplete OpenGL ES description.");
+                return Result.failed("The host GLES 2 driver returned an incomplete renderer description.");
             }
+
+            StringBuilder missing = new StringBuilder();
+            EGLConfig es1Config = chooseConfig(display, EGL14.EGL_OPENGL_ES_BIT);
+            if (es1Config == null) {
+                appendMissing(missing, "no window-and-pbuffer EGL config for GLES 1");
+            } else {
+                es1 = createContext(display, es1Config, 1);
+                if (es1 == null) {
+                    appendMissing(missing, "GLES 1 context could not be created");
+                } else {
+                    String es1Extensions = GLES10.glGetString(GLES10.GL_EXTENSIONS);
+                    if (!GpuExtensionCheck.hasExtension(es1Extensions, "GL_OES_EGL_image")) {
+                        appendMissing(missing, "GLES 1 GL_OES_EGL_image");
+                    }
+                }
+            }
+
+            if (!GpuExtensionCheck.hasExtension(eglExtensions, "EGL_KHR_gl_texture_2D_image")) {
+                appendMissing(missing, "EGL_KHR_gl_texture_2D_image");
+            }
+            if (!GpuExtensionCheck.hasExtension(es2Extensions, "GL_OES_EGL_image")) {
+                appendMissing(missing, "GLES 2 GL_OES_EGL_image");
+            }
+
             String name = renderer.toLowerCase(java.util.Locale.ROOT);
             boolean software = name.contains("swiftshader") || name.contains("llvmpipe")
                     || name.contains("softpipe") || name.contains("software rasterizer")
                     || name.contains("angle (software)");
-            return new Result(true, !software, vendor, renderer, version, "");
+            return new Result(true, !software, missing.length() == 0,
+                    vendor, renderer, version, missing.toString(), "");
         } catch (RuntimeException e) {
             return Result.failed(e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
         } finally {
+            if (es1 != null) releaseContext(display, es1);
+            if (es2 != null) releaseContext(display, es2);
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE,
                     EGL14.EGL_NO_CONTEXT);
-            if (surface != null && surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface);
-            if (context != null && context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context);
             EGL14.eglTerminate(display);
         }
+    }
+
+    private static EGLConfig chooseConfig(EGLDisplay display, int renderableType) {
+        int[] attributes;
+        if (renderableType == EGL14.EGL_OPENGL_ES2_BIT) {
+            attributes = new int[] {
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                    EGL14.EGL_NONE
+            };
+        } else {
+            attributes = new int[] {
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES_BIT,
+                    EGL14.EGL_RED_SIZE, 1,
+                    EGL14.EGL_GREEN_SIZE, 1,
+                    EGL14.EGL_BLUE_SIZE, 1,
+                    EGL14.EGL_NONE
+            };
+        }
+
+        EGLConfig[] configs = new EGLConfig[1];
+        int[] count = new int[1];
+        if (!EGL14.eglChooseConfig(display, attributes, 0, configs, 0, 1, count, 0)
+                || count[0] == 0) {
+            return null;
+        }
+        return configs[0];
+    }
+
+    private static ContextResources createContext(EGLDisplay display, EGLConfig config, int version) {
+        int[] contextAttributes = {
+                EGL14.EGL_CONTEXT_CLIENT_VERSION, version,
+                EGL14.EGL_NONE
+        };
+        EGLContext context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
+                contextAttributes, 0);
+        if (context == null || context == EGL14.EGL_NO_CONTEXT) return null;
+
+        int[] surfaceAttributes = {
+                EGL14.EGL_WIDTH, 1,
+                EGL14.EGL_HEIGHT, 1,
+                EGL14.EGL_NONE
+        };
+        EGLSurface surface = EGL14.eglCreatePbufferSurface(display, config, surfaceAttributes, 0);
+        if (surface == null || surface == EGL14.EGL_NO_SURFACE) {
+            EGL14.eglDestroyContext(display, context);
+            return null;
+        }
+        if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
+            EGL14.eglDestroySurface(display, surface);
+            EGL14.eglDestroyContext(display, context);
+            return null;
+        }
+        return new ContextResources(context, surface);
+    }
+
+    private static void releaseContext(EGLDisplay display, ContextResources resources) {
+        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE,
+                EGL14.EGL_NO_CONTEXT);
+        EGL14.eglDestroySurface(display, resources.surface);
+        EGL14.eglDestroyContext(display, resources.context);
+    }
+
+    private static void appendMissing(StringBuilder missing, String requirement) {
+        if (missing.length() > 0) missing.append(", ");
+        missing.append(requirement);
     }
 }
