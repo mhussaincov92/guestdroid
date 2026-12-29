@@ -75,7 +75,7 @@ jobs:
       - name: Run Goldfish host graphics capability matcher tests
         run: sh tests/run-gpu-probe-tests.sh
 
-      - name: Prepare matched Goldfish guest and host transport
+      - name: Build matched Goldfish guest encoders and host decoders
         run: sh tests/run-goldfish-transport-tests.sh
 
       - name: Build PRoot and its loader
