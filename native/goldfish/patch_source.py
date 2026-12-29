@@ -13,8 +13,8 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 def patch_emugen(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    text = replace_once(text, "#include <stdlib.h>\\n",
-                        "#include <stdlib.h>\\n#include <getopt.h>\\n",
+    text = replace_once(text, "#include <stdlib.h>\n",
+                        "#include <stdlib.h>\n#include <getopt.h>\n",
                         "declare the POSIX getopt interface")
     path.write_text(text, encoding="utf-8")
 
