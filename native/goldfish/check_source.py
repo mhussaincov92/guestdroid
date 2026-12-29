@@ -17,6 +17,7 @@ emugen_main = (root / "tools/emulator/opengl/host/tools/emugen/main.cpp").read_t
 host_connection = (root / "tools/emulator/opengl/system/OpenglSystemCommon/HostConnection.cpp").read_text()
 platform_types = (root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h").read_text()
 renderer_thread_info = (root / "tools/emulator/opengl/host/libs/libOpenglRender/ThreadInfo.cpp").read_text()
+os_thread_unix = (root / "tools/emulator/opengl/shared/OpenglOsUtils/osThreadUnix.cpp").read_text()
 renderer_api = (root / "tools/emulator/opengl/host/libs/libOpenglRender/render_api.cpp").read_text()
 renderer_server = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp").read_text()
 renderer_server_header = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.h").read_text()
@@ -48,6 +49,7 @@ checks = {
     "color buffer draws using cropped texture coordinates": "u0, vBottom" in colorbuffer_source and "u1, vTop" in colorbuffer_source,
     "color buffer clamps crop dimensions to texture bounds": "m_width) - x" in colorbuffer_source and "m_height) - y" in colorbuffer_source,
     "host renderer thread state uses C++ TLS": "static thread_local RenderThreadInfo" in renderer_thread_info and "cutils/threads.h" not in renderer_thread_info,
+    "host POSIX thread helper preserves pointer-width exit status": "intptr_t" in os_thread_unix and "(void *)self->Main()" not in os_thread_unix and "(int)ret" not in os_thread_unix,
     "renderer shutdown connection uses loopback": 'stream->connect("127.0.0.1", s_renderPort)' in renderer_api and 'stream->connect("localhost", s_renderPort)' not in renderer_api,
     "renderer start failures release framebuffer": "FrameBuffer::finalize();" in renderer_api and "if (!s_renderThread->start())" in renderer_api,
     "renderer shutdown closes its dummy client": "delete dummy;" in renderer_api,
