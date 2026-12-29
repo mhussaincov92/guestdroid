@@ -20,6 +20,7 @@ final class GoldfishRenderer {
     static void setEnabled(Context context, boolean enabled) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_ENABLED, enabled)
+                .remove(KEY_STATUS)
                 .apply();
     }
 
