@@ -53,8 +53,9 @@ for library in \
     [ -s "$library" ] || { echo "Required matched host decoder archive missing: $library" >&2; exit 1; }
 done
 [ -s "$android_adapter" ] || { echo "Android native-window adapter missing" >&2; exit 1; }
+[ -s "$opengl/system/GLESv1_enc/gl_types.h" ] || { echo "Pinned Goldfish GL type header missing" >&2; exit 1; }
 
-includes="-I$compat -I$common -I$osutils -I$host_include -I$host_include/libOpenglRender -I$renderer -I$renderer/../GLESv1_dec -I$renderer/../GLESv2_dec -I$renderer/../renderControl_dec -I$gen/gl -I$gen/gl2 -I$gen/renderControl"
+includes="-I$compat -I$common -I$osutils -I$host_include -I$host_include/libOpenglRender -I$opengl/system/GLESv1_enc -I$opengl/system/GLESv2_enc -I$opengl/system/renderControl_enc -I$renderer -I$renderer/../GLESv1_dec -I$renderer/../GLESv2_dec -I$renderer/../renderControl_dec -I$gen/gl -I$gen/gl2 -I$gen/renderControl"
 flags="-std=c++17 -O2 -fPIC -DWITH_GLES2 -DHAVE_ANDROID_OS=0 -include $compat/cutils/log.h -Wno-unused-parameter -Wno-unused-function"
 
 compile() {
