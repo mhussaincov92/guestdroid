@@ -31,6 +31,8 @@
     <string name="display_gpu_available">Phone EGL context created. Vendor: %1$s. Renderer: %2$s. OpenGL ES: %3$s. %4$s</string>
     <string name="display_gpu_hardware_path">The app can reach a hardware-looking host renderer. The Android guest is not connected to it yet.</string>
     <string name="display_gpu_software_path">The host EGL context appears to use software rendering. The Android guest is not connected to it.</string>
+    <string name="display_gpu_goldfish_ready">Goldfish host-renderer prerequisites passed: GLES 1 and GLES 2 contexts, window and pbuffer EGL configs, and the EGLImage extensions are available. This is not yet proof of a working guest graphics bridge.</string>
+    <string name="display_gpu_goldfish_missing">Goldfish host-renderer prerequisites are incomplete: %1$s. Guest rendering remains software-only.</string>
     <string name="display_gpu_unavailable">The app could not create a host OpenGL ES context: %1$s</string>
     <string name="stop_guest">Stop Guest</string>
     <string name="state_stopped">Stopped</string>
