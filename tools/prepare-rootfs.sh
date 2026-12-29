@@ -260,6 +260,8 @@ if [ "${GD_GOLDFISH:-0}" = "1" ]; then
 			for f in $GOLD_FISH_LIBS; do
 				if [ -f "$R/system/lib64/$f" ] && [ ! -e "$GOLD_FISH_DIR/$f" ]; then
 					cp "$R/system/lib64/$f" "$GOLD_FISH_DIR/$f"
+				elif [ ! -f "$R/system/lib64/$f" ]; then
+					: > "$GOLD_FISH_DIR/$f.created"
 				fi
 				cp "$R/.gd/lib/$f" "$R/system/lib64/$f"
 				chmod 0644 "$R/system/lib64/$f"
@@ -278,7 +280,7 @@ if [ "$GOLD_FISH" -eq 0 ]; then
 	for f in $GOLD_FISH_LIBS; do
 		if [ -f "$GOLD_FISH_DIR/$f" ]; then
 			cp "$GOLD_FISH_DIR/$f" "$R/system/lib64/$f"
-		elif [ -f "$R/system/lib64/$f" ] && [ -f "$R/.gd/orig/system/lib64/.goldfish-created" ]; then
+		elif [ -f "$GOLD_FISH_DIR/$f.created" ]; then
 			rm -f "$R/system/lib64/$f"
 		fi
 	done
