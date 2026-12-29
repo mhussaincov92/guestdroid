@@ -247,7 +247,7 @@ echo "ifname total_skb_rx_bytes total_skb_rx_packets total_skb_tx_bytes total_sk
 # Keep exact backups so turning the option off restores the image's original emulator libraries.
 GOLD_FISH=0
 GOLD_FISH_DIR="$R/.gd/orig/system/lib64"
-GOLD_FISH_LIBS="libOpenglSystemCommon.so libGLESv1_enc.so libGLESv2_enc.so lib_renderControl_enc.so"
+GOLD_FISH_LIBS="libOpenglSystemCommon.so libGLESv1_enc.so libGLESv2_enc.so lib_renderControl_enc.so libc++_shared.so"
 rm -f "$R/.gd/goldfish-active"
 if [ "${GD_GOLDFISH:-0}" = "1" ]; then
 	if { [ "$API" -eq 24 ] || [ "$API" -eq 25 ]; } && [ -d "$R/system/lib64" ]; then
