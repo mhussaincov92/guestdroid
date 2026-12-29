@@ -19,6 +19,25 @@ This reduces the number of guest pixels processed by software graphics. It is a 
 
 The settings screen also has a host EGL/GLES probe. It creates a tiny off-screen EGL pbuffer context from the app process and reports `GL_VENDOR`, `GL_RENDERER` and `GL_VERSION`. This establishes whether the app can reach a host graphics driver. It does not connect guest rendering to that driver, and the returned renderer string must be examined on the actual Moto G55 before classifying its GPU path.
 
+## CPU, memory and accessibility behaviour
+
+GuestDroid is not a hardware-virtualised Android machine. PRoot presents the guest root filesystem and translates selected system calls, while guest processes execute as ordinary processes under the phone's existing Linux kernel. As a result:
+
+- There is no guest-specific virtual CPU count and GuestDroid does not reserve a fixed set of CPU cores. Guest processes are scheduled by Android/Linux across the CPUs allowed to the GuestDroid app's host process and its task profile. Actual parallel use depends on the workload and the host scheduler.
+- There is no preallocated guest RAM pool or GuestDroid-configured guest memory quota. Guest processes allocate memory as they need it; that memory is charged to the host app UID/processes and competes with the rest of Android. The host OS remains responsible for memory pressure and process management.
+- The Android 7 image's `dalvik.vm.heapgrowthlimit=48m` and `dalvik.vm.heapsize=256m` are managed-runtime heap settings for guest applications. They are not a 48 MB or 256 MB allocation for the whole guest. Native allocations, graphics buffers, caches and other processes are separate.
+- `tools/gd-run.sh` provides guest-compatible stand-ins for cgroup paths through PRoot. Those paths do not create a separate guest CPU or memory controller.
+
+The Android 12-and-later phantom-process handling in `ChildProcessLimit.java` is a child-process-count safeguard. It is not a CPU-core limit or a RAM allocation.
+
+### Guest animation settings
+
+The provisioner sets `window_animation_scale`, `transition_animation_scale` and `animator_duration_scale` to zero after every successful guest boot. This avoids repeatedly animating window opens, transitions and animator effects in the software-rendered guest. It does not disable TalkBack/Backtalk, speech, accessibility focus or touch input. These are guest settings; the host phone's own animations are not changed.
+
+### Host framebuffer timing
+
+The host display path reports a five-second rolling measurement in the Android log under the `GuestDroidHost` tag. It separates time spent waiting for an `ANativeWindow` buffer, copying framebuffer pixels, and posting the buffer, and reports posted frames per second and copied MiB per second. These figures measure the host-side presentation path only; they do not measure how long Android 7's software GLES renderer takes to produce a frame.
+
 ## Findings from other projects
 
 ### Android Emulator Goldfish / emugl / gfxstream
