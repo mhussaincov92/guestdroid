@@ -397,31 +397,29 @@ def patch_renderer_api(path: Path) -> None:
     text = replace_once(text, 'stream->connect("localhost", s_renderPort)',
                         'stream->connect("127.0.0.1", s_renderPort)',
                         "make renderer shutdown connection use numeric loopback")
-    text = replace_once(text, """    s_renderThread->start();""",
-                        """    if (!s_renderThread->start()) {
+    old_startup = """    s_renderThread = RenderServer::create(portNum);
+    if (!s_renderThread) {
+        return false;
+    }
+
+    s_renderThread->start();"""
+    new_startup = """    s_renderThread = RenderServer::create(portNum);
+    if (!s_renderThread) {
+        FrameBuffer::finalize();
+        return false;
+    }
+
+    if (!s_renderThread->start()) {
         delete s_renderThread;
         s_renderThread = NULL;
         FrameBuffer::finalize();
         return false;
-    }""",
-                        "handle renderer server thread startup failure")
-    text = replace_once(text, """    if (!s_renderThread) {
-        return false;
-    }
+    }"""
+    text = replace_once(text, old_startup, new_startup,
+                        "handle renderer listener and thread startup failures")
+    old_stop = """    else if (s_renderThread) {
 
-    if (!s_renderThread->start()) {""",
-                        """    if (!s_renderThread) {
-        FrameBuffer::finalize();
-        return false;
-    }
-
-    if (!s_renderThread->start()) {""",
-                        "finalize framebuffer if listener creation fails")
-    text = replace_once(text, """    else if (s_renderThread) {
-
-        //
         // wait for the thread to exit
-        //
         int status;
         ret = s_renderThread->wait(&status);
 
@@ -429,12 +427,10 @@ def patch_renderer_api(path: Path) -> None:
         s_renderThread = NULL;
     }
 
-    return ret;""",
-                        """    else if (s_renderThread) {
+    return ret;"""
+    new_stop = """    else if (s_renderThread) {
 
-        //
         // wait for the thread to exit
-        //
         int status;
         ret = s_renderThread->wait(&status);
 
@@ -443,15 +439,16 @@ def patch_renderer_api(path: Path) -> None:
     }
 
     delete dummy;
-    return ret;""",
+    return ret;"""
+    text = replace_once(text, old_stop, new_stop,
                         "release renderer shutdown connection")
-    text = replace_once(text, """    unsigned int *pClientFlags =
+    old_flags = """    unsigned int *pClientFlags = 
                 (unsigned int *)stream->allocBuffer(sizeof(unsigned int));
     *pClientFlags = clientFlags;
     stream->commitBuffer(sizeof(unsigned int));
 
-    return stream;""",
-                        """    unsigned int *pClientFlags =
+    return stream;"""
+    new_flags = """    unsigned int *pClientFlags =
                 (unsigned int *)stream->allocBuffer(sizeof(unsigned int));
     if (!pClientFlags) {
         delete stream;
@@ -463,9 +460,11 @@ def patch_renderer_api(path: Path) -> None:
         return NULL;
     }
 
-    return stream;""",
+    return stream;"""
+    text = replace_once(text, old_flags, new_flags,
                         "check renderer shutdown flags allocation and write")
     path.write_text(text, encoding="utf-8")
+
 
 
 def patch_renderer_thread_info(path: Path) -> None:
