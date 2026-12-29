@@ -12,13 +12,38 @@ ndk=${ANDROID_NDK:-$sdk/ndk/27.3.13750724}
 bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/* | head -1)/bin
 commit=c5a33e4fdc55b63d4aa33aecefcc91b63da921e7
 dl=$root/build/pico
+repo=$dl/svox
 mkdir -p "$dl" "$out"
-[ -s "$dl/pico.tar.gz" ] || curl -sfL -o "$dl/pico.tar.gz" \
-	"https://android.googlesource.com/platform/external/svox/+archive/$commit/pico.tar.gz"
+
+# Fetch the exact AOSP SVOX revision with Git, avoiding Gitiles' archive endpoint.
+if [ ! -d "$repo/.git" ]; then
+	mkdir -p "$repo"
+	git -C "$repo" init -q
+	git -C "$repo" remote add origin https://android.googlesource.com/platform/external/svox
+fi
+
+fetched=
+for attempt in 1 2 3; do
+	if git -C "$repo" fetch --quiet --depth=1 origin "$commit"; then
+		fetched=1
+		break
+	fi
+	echo "Pico: AOSP source fetch attempt $attempt failed; retrying." >&2
+	sleep 2
+done
+[ "$fetched" = "1" ] || { echo "Pico: could not fetch pinned AOSP SVOX commit $commit." >&2; exit 1; }
+
+actual=$(git -C "$repo" rev-parse FETCH_HEAD)
+[ "$actual" = "$commit" ] || { echo "Pico: expected $commit, received $actual." >&2; exit 1; }
+
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
 mkdir "$w/src" "$w/stub" "$w/obj"
-tar xzf "$dl/pico.tar.gz" -C "$w/src" lib tts compat/include
+git -C "$repo" archive --format=tar "$commit" pico | tar -xf - -C "$w/src" --strip-components=1
+[ -d "$w/src/lib" ] && [ -d "$w/src/tts" ] && [ -d "$w/src/compat/include" ] || {
+	echo "Pico: pinned AOSP source archive is missing expected directories." >&2
+	exit 1
+}
 # Link-time stand-ins with the guest libraries' sonames.
 "$bin/aarch64-linux-android24-clang" -Wl,-z,max-page-size=16384 -shared -fPIC -Wl,-soname,libcutils.so -o "$w/stub/libcutils.so" "$here/cutils_stub.c"
 "$bin/aarch64-linux-android24-clang" -Wl,-z,max-page-size=16384 -shared -fPIC -Wl,-soname,libexpat.so -o "$w/stub/libexpat.so" "$here/expat_stub.c"
