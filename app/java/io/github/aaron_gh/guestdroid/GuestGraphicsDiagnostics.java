@@ -7,6 +7,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
@@ -17,9 +19,11 @@ final class GuestGraphicsDiagnostics {
             "system/build.prop", "vendor/build.prop", "product/build.prop"
     };
     private static final String[] PROPERTY_KEYS = {
-            "ro.build.version.release", "ro.build.version.sdk", "ro.hardware",
-            "ro.hardware.egl", "ro.hardware.gralloc", "ro.opengles.version",
-            "ro.kernel.qemu", "ro.boot.hardware.gltransport"
+            "ro.build.id", "ro.build.display.id", "ro.build.fingerprint",
+            "ro.build.version.release", "ro.build.version.sdk", "ro.build.version.incremental",
+            "ro.build.date.utc", "ro.product.cpu.abi", "ro.product.cpu.abilist",
+            "ro.hardware", "ro.hardware.egl", "ro.hardware.gralloc", "ro.opengles.version",
+            "ro.kernel.qemu", "ro.kernel.qemu.gltransport", "ro.boot.hardware.gltransport"
     };
     private static final String[] GRAPHICS_FILES = {
             "system/lib/egl/libEGL_emulation.so",
@@ -72,6 +76,14 @@ final class GuestGraphicsDiagnostics {
             "system/lib64/hw/gralloc.ranchu.so",
             "vendor/lib/hw/gralloc.ranchu.so",
             "vendor/lib64/hw/gralloc.ranchu.so"
+    };
+
+    private static final String[] CORE_GOLDFISH_LIBRARIES = {
+            "system/lib64/libOpenglSystemCommon.so",
+            "system/lib64/egl/libEGL_emulation.so",
+            "system/lib64/egl/libGLESv2_emulation.so",
+            "system/lib64/libGLESv2_enc.so",
+            "system/lib64/lib_renderControl_enc.so"
     };
 
     private GuestGraphicsDiagnostics() {
@@ -135,6 +147,19 @@ final class GuestGraphicsDiagnostics {
         for (String relative : GRAPHICS_FILES) {
             if (new File(root, relative).isFile()) found.add(relative);
         }
+        report.append("Core Goldfish library fingerprints:\n");
+        boolean fingerprintFound = false;
+        for (String relative : CORE_GOLDFISH_LIBRARIES) {
+            File library = new File(root, relative);
+            if (!library.isFile()) continue;
+            fingerprintFound = true;
+            report.append(relative).append(" | ").append(library.length())
+                    .append(" bytes | SHA-256 ").append(sha256(library)).append('\n');
+        }
+        if (!fingerprintFound) {
+            report.append("No 64-bit core Goldfish library was found in the expected paths.\n");
+        }
+
         report.append("Graphics libraries found (").append(found.size()).append("): ");
         report.append(found.isEmpty() ? "none in the standard locations" : join(found)).append('\n');
 
@@ -169,8 +194,8 @@ final class GuestGraphicsDiagnostics {
         boolean renderControl = containsSuffix(found, "lib_renderControl_enc.so");
         if (goldfishEgl && goldfishGles && renderControl) {
             report.append("Assessment: Goldfish guest EGL/GLES encoder libraries appear to be present. ")
-                    .append("The likely next route is to investigate their host opengles service protocol. ")
-                    .append("GuestDroid's current qemu_pipe FIFO intentionally blocks that connection.\n");
+                    .append("The next step is to match their Goldfish transport and host decoder revision. ")
+                    .append("The qemu_pipe opengles handshake applies only to the pipe route; the TCP route has its own stream setup. GuestDroid's current qemu_pipe FIFO implements neither graphics transport.\n");
         } else if (goldfishEgl || goldfishGles || renderControl) {
             report.append("Assessment: some Goldfish graphics components are present, but the standard ")
                     .append("EGL/GLES encoder set appears incomplete. More compatibility inspection is needed.\n");
@@ -195,6 +220,29 @@ final class GuestGraphicsDiagnostics {
             return text.toString();
         } catch (IOException e) {
             return null;
+        }
+    }
+
+    private static String sha256(File file) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (FileInputStream input = new FileInputStream(file)) {
+                byte[] buffer = new byte[16 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    digest.update(buffer, 0, count);
+                }
+            }
+            char[] digits = "0123456789abcdef".toCharArray();
+            byte[] hash = digest.digest();
+            StringBuilder result = new StringBuilder(hash.length * 2);
+            for (byte value : hash) {
+                result.append(digits[(value >>> 4) & 0x0f]);
+                result.append(digits[value & 0x0f]);
+            }
+            return result.toString();
+        } catch (IOException | NoSuchAlgorithmException e) {
+            return "unavailable (" + e.getClass().getSimpleName() + ")";
         }
     }
 
