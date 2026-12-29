@@ -63,10 +63,10 @@ The Android emulator's established design is API forwarding: guest EGL/GLES libr
 For Android 7, the older Goldfish/emugl generation is the nearer starting point than assuming a modern gfxstream build can be dropped in. AOSP's Android 7.0 emulator product explicitly packages `libEGL_emulation`, `libGLESv2_emulation`, `libGLESv2_enc`, `lib_renderControl_enc` and the software `libGLES_android` side by side:
 - https://android.googlesource.com/platform/build/+/android-7.0.0_r14/target/product/emulator.mk
 
-The older AOSP Goldfish source exposes a second route that is especially interesting for GuestDroid: a TCP transport in `HostConnection.cpp`. It defines port `22468` and defaults `USE_QEMU_PIPE` to `1`; changing the build to TCP selects `TcpStream` instead of the QEMU pipe. The guest-side source uses the emulator-only address `10.0.2.2`, which GuestDroid would need to patch to `127.0.0.1`. This is a source-level option, not proof that the installed guest binary already has it enabled. The exact source revision and ABI compatibility still need to be checked against the downloaded Android 7 image:
+GuestDroid now pins one matched AOSP snapshot for both sides of the original Goldfish stream: `platform/development` commit `5cba0d859ea71756ff944e21816ecfe7083fb9bb`. In that exact snapshot, `HostConnection.cpp` and `RenderServer.cpp` agree on the four-byte zero-valued `clientFlags` preamble. The GuestDroid patch switches the guest from the QEMU pipe to TCP and changes the destination to `127.0.0.1:22468`; the host patch explicitly requests `listen(port, true)` for a loopback-only listener. AOSP's matching `TcpStream.h` already defaults that argument to `true`, and GuestDroid makes it explicit at the call site. The source-pair checker verifies both ends and the TCP smoke test checks the four-byte handshake. This is a real transport-stage build, not yet a functioning GLES renderer: the Android host decoder, its Android `ANativeWindow` backend, and the guest-side replacement library still need to be built and tested before enabling guest acceleration.
 - https://android.googlesource.com/platform/development/%2B/ad716fc4124ad18ee91e2a334ffc790cc7c02e09/tools/emulator/opengl/system/OpenglSystemCommon/HostConnection.cpp
 
-The TCP path is distinct from the QEMU-pipe `opengles` service-name handshake. More importantly, its initial protocol differs between source revisions. The `platform/development` snapshot at `ad716fc` connects over TCP without sending a `clientFlags` word, while the `device/generic/goldfish` snapshot at `fb454b9` sends a zero-valued 32-bit `clientFlags` word immediately after connecting. The host `RenderServer` snapshot at `5cba0d8` reads that 32-bit word before starting a `RenderThread`; it is therefore compatible with the latter handshake, not the former. Do not mix these client/server generations. The selected `TcpStream` implementation at `f84558c` uses `socket_loopback_server()` for listening, which is the safer host-side binding behaviour. GuestDroid should still explicitly test that the listener is loopback-only and patch the guest destination to `127.0.0.1`:
+The TCP path is distinct from the QEMU-pipe `opengles` service-name handshake. GuestDroid deliberately uses a single pinned source revision for both ends so the 32-bit preamble cannot drift. The source listener defaults to loopback-only; the GuestDroid patch also passes `true` explicitly. The first transport build checks out and patches the upstream sources in CI, checks the preamble and listener source, and runs a loopback handshake smoke test. It does not yet claim guest GPU acceleration.
 - https://android.googlesource.com/device/generic/goldfish/%2B/fb454b9/opengl/system/OpenglSystemCommon/HostConnection.cpp
 - https://android.googlesource.com/platform/development/%2B/5cba0d859ea71756ff944e21816ecfe7083fb9bb/tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp
 
@@ -128,6 +128,17 @@ Mesa's current PowerVR driver table identifies BXM-8-256 as Volcanic BVNC 35.3.4
 - https://docs.mesa3d.org/drivers/powervr.html
 
 The sensible first attempt is to use the phone's already-installed Android EGL/GLES driver through public Android APIs. The new host probe checks that access without copying vendor libraries or requiring root. Its actual result on the Moto is not yet known.
+
+## Matched Goldfish transport build
+
+The first transport stage is now in `native/goldfish/`:
+
+1. Pinned the client and server to the same AOSP `platform/development` commit.
+2. Patched the guest client to use TCP loopback port 22468 instead of the absent QEMU pipe and to fail cleanly if writing the four-byte preamble fails.
+3. Patched the host listener to request loopback-only binding explicitly.
+4. Added a CI source-pair verifier and a native four-byte handshake smoke test.
+
+CI currently validates source patching and the transport handshake. The complete renderer is still a separate engineering stage: compile the GLES decoders and `libOpenglRender`, replace the X11 subwindow implementation with an Android `ANativeWindow` backend, build the guest-side replacement shared library against the image's ABI, and test a real GLES draw. Keep `qemu.gles=0` and the software framebuffer as the active fallback until those tests pass.
 
 ## Proposed implementation sequence
 
