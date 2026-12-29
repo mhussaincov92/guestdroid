@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-"$root/native/goldfish/build.sh"
+sh "$root/native/goldfish/build.sh"
