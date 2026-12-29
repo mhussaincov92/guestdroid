@@ -74,6 +74,7 @@ checks = {
     "experimental Goldfish preference defaults off": (
         'getBoolean(KEY_ENABLED, false)' in goldfish_settings
     ),
+    "changing renderer preference clears stale session status": ".remove(KEY_STATUS)" in goldfish_settings,
     "Goldfish option has a labelled accessible control and live status": (
         "setContentDescription(getString(R.string.display_goldfish_toggle_accessibility))" in display_settings
         and "setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)" in display_settings
