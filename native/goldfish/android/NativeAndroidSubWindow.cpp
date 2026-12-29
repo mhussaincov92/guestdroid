@@ -17,9 +17,9 @@ extern "C" EGLNativeWindowType createSubWindow(
     // The renderer owns a reference until destroySubWindow is called.
     ANativeWindow_acquire(window);
 
-    // Keep the SurfaceView's current pixel format (format=0), but use the
-    // dimensions reported by Android for this surface generation.
-    if (ANativeWindow_setBuffersGeometry(window, width, height, 0) != 0) {
+    // Match GuestDroid's established software presenter and its RGBX framebuffer.
+    // This also gives EGL a predictable 32-bit native window format.
+    if (ANativeWindow_setBuffersGeometry(window, width, height, WINDOW_FORMAT_RGBX_8888) != 0) {
         ANativeWindow_release(window);
         return static_cast<EGLNativeWindowType>(nullptr);
     }
