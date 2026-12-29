@@ -11,6 +11,14 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new, 1)
 
 
+def patch_emugen(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(text, "#include <stdlib.h>\\n",
+                        "#include <stdlib.h>\\n#include <getopt.h>\\n",
+                        "declare the POSIX getopt interface")
+    path.write_text(text, encoding="utf-8")
+
+
 def patch_client(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     text = replace_once(text, "#define  USE_QEMU_PIPE  1", "#define USE_QEMU_PIPE 0",
@@ -320,6 +328,7 @@ def main() -> None:
     root = Path(sys.argv[1])
     common = root / "tools/emulator/opengl/shared/OpenglCodecCommon"
     system = root / "tools/emulator/opengl/system/OpenglSystemCommon"
+    patch_emugen(root / "tools/emulator/opengl/host/tools/emugen/main.cpp")
     patch_client(system / "HostConnection.cpp")
     patch_server(root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp")
     patch_tcp_stream(common / "TcpStream.cpp")
