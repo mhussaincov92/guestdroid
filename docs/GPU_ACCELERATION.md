@@ -138,15 +138,17 @@ The first transport stage is now in `native/goldfish/`:
 3. Patched the host listener to request loopback-only binding explicitly.
 4. Added a CI source-pair verifier and a native four-byte handshake smoke test.
 
-CI currently validates source patching and the transport handshake. The complete renderer is still a separate engineering stage: compile the GLES decoders and `libOpenglRender`, replace the X11 subwindow implementation with an Android `ANativeWindow` backend, build the guest-side replacement shared library against the image's ABI, and test a real GLES draw. Keep `qemu.gles=0` and the software framebuffer as the active fallback until those tests pass.
+The matched client codecs, host decoder archives and Android in-process renderer now have separate NDK build stages. The host implementation uses Android's public EGL/GLES libraries and an `ANativeWindow` adapter instead of X11. GuestDroid's JNI presenter has an opt-in bridge to that renderer, while dynamically loading the host library only when the option is selected. The APK build packages the host renderer and its C++ runtime, and the Android 7 guest assets include the matching encoders and runtime.
+
+The latest automatic CI run is still validating the complete package and build chain. No real-device test has been performed. Keep the option off by default and do not claim acceleration until an Android 7 guest connects, issues a GLES draw, and a rendered frame is confirmed on the phone.
 
 ## Proposed implementation sequence
 
 1. **Completed:** add screen-resolution profiles, preserve density, and add a host EGL/GLES probe that also checks the initial Goldfish EGL/GLES prerequisites. Device validation of the expanded probe is pending.
 2. **Implemented, pending device validation:** package DroidNative's Android-native VirGL test server and add an optional foreground service on an app-private Unix socket. A listening socket alone does not prove GPU rendering.
 3. **Inspect the actual Android 7 image:** use the new read-only guest graphics diagnostic to determine whether Goldfish EGL/GLES encoders are present and what graphics configuration the image selects.
-4. **Choose and prove one guest path:** if Goldfish encoders are present, test the API24-era Goldfish TCP transport with a loopback-only host renderer; otherwise build Mesa's Android/Bionic `virpipe` client and test one GLES clear/draw call through the VirGL socket.
-5. **Integrate only after proof:** add command ordering, resource handles, buffers, synchronisation, surface resize, errors and clean shutdown, then evaluate SurfaceFlinger/gralloc/HWC.
+4. **Implemented in the feature branch, pending CI and device validation:** build the matching API24-era Goldfish client/server codecs, host renderer and loopback-only TCP bridge; keep the independent VirGL path available for later comparison.
+5. **Current integration stage:** connect the renderer to `GuestView` with opt-in selection, Surface lifecycle, crop, rotation and shutdown. Prove a real guest GLES context and first displayed frame before enabling it by default; then evaluate SurfaceFlinger/gralloc/HWC.
 6. **Acceptance gates:** retain software rendering as the default fallback; never enable acceleration unless its host context, guest handshake and first-frame tests all pass. Verify TalkBack/SandFly, touch mapping, rotation, lifecycle, restart and thermal/memory impact on real hardware.
 
 ## Safety and compatibility rules
@@ -154,7 +156,7 @@ CI currently validates source patching and the transport handshake. The complete
 - Do not expose host `/dev/dri`, GPU kernel devices or private vendor libraries directly to guest apps.
 - Do not change the current software-rendering boot properties until a functioning renderer handshake is demonstrated.
 - Treat guest command streams as untrusted input. Validate packet lengths, handles, resource sizes and command opcodes; isolate renderer failures from the Android host app.
-- Keep the renderer server on an app-private Unix socket; do not expose it on TCP or forward it outside the app.
+- Keep VirGL on its app-private Unix socket. The separate Goldfish protocol listener must bind only to IPv4 loopback `127.0.0.1:22468`; never expose it on device network interfaces or forward it outside the app.
 - Keep server startup opt-in until the guest-side client is operational; stop it when not needed to avoid unnecessary background CPU and memory use.
 - Make the host renderer optional and fail closed to the existing software framebuffer.
 - Keep the display-resolution setting available even when the GPU backend is unavailable.
@@ -168,3 +170,19 @@ The NDK build adapts the old source away from private Android platform interface
 Expected build outputs are the four API 24 ARM64 guest libraries under `build/goldfish/guest-libs` and three API 31 ARM64 host decoder archives under `build/goldfish/host-decoders`. These are build products only; they are not installed into the Android 7 guest, not included in the app as a live renderer, and not used to change the current `qemu.gles=0` setting.
 
 **Remaining blocker:** the AOSP host decoder archives are not yet a running renderer. GuestDroid still needs the RenderServer/RenderThread/FrameBuffer core linked with these decoders, a Bionic-safe in-process server lifecycle, and an `ANativeWindow` adapter for the existing `GuestView` Surface. Only after a real Android 7 guest GLES context sends commands and a drawn frame appears on the Moto G55 should the feature be presented as hardware acceleration.
+
+## GuestView renderer wiring (29 December 2026)
+
+The feature branch now contains an experimental end-to-end wiring path:
+
+- An accessible Display Settings checkbox opts into Goldfish rendering; it defaults off.
+- Before guest boot, GuestDroid attempts to start the Android EGL/GLES host renderer and attach it to the current `GuestView` Surface. Failure leaves the existing software framebuffer presenter in use.
+- `libgdhost` loads the optional renderer with `dlopen` only when requested. It hands the SurfaceView native window to the bridge, then suppresses its software copy only while the renderer actually owns that surface.
+- Surface creation/destruction, replacement, rotation and logical-display cropping are passed to the host bridge. Guest session exit shuts down the listener and releases the window references.
+- The rootfs preparation step only installs the four matching guest Goldfish libraries and selects `qemu.gles=1` for API 24/25 (Android 7.0/7.1) 64-bit guests when the host preflight succeeded. It backs up original files and restores them when the option is disabled or unsupported. Other guest versions stay on `qemu.gles=0`.
+- The guest and host C++ runtimes are packaged separately for their respective linker environments. The host renderer remains dynamically loaded, so its presence is not a hard dependency of the normal software display path.
+
+The full host renderer and matched codec build have passed their dedicated CI stages in earlier runs. The newest CI run is rebuilding and validating the additional GuestView/rootfs/runtime wiring and APK. No APK has been installed on the Moto, no guest files have been changed on-device, and no live Android 7 guest GLES handshake/draw has yet been demonstrated. The feature remains experimental and off by default.
+
+**Next acceptance gates:** complete the automatic APK build; verify ELF dependencies and package contents; test on an Android 7/7.1 64-bit guest with TalkBack enabled; confirm the guest connects over loopback and displays a known GLES clear/draw; then test Surface recreation, fold/crop changes, rotation, stop/restart, memory and thermal behaviour. Any failure must return to the existing software presenter without damaging the guest image.
+
