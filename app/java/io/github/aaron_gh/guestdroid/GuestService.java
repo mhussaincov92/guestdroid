@@ -228,6 +228,14 @@ public class GuestService extends Service {
         File home = guestHome(this);
         new File(home, "guest.log").delete(); // a failed start leaves no older guest's log behind
         installGuestFiles(new File(root, ".gd"));
+        boolean goldfishRequested = GoldfishRenderer.isEnabled(this);
+        boolean goldfishPrepared = goldfishRequested
+                && Native.configureGoldfishRenderer(true, panelWidth, panelHeight);
+        if (goldfishRequested && !goldfishPrepared) {
+            Native.configureGoldfishRenderer(false, 0, 0);
+            GoldfishRenderer.setStatus(this,
+                    "Goldfish graphics unavailable on this device or display. Software rendering selected.");
+        }
         InputBridge.start(this, home); // bound in the guest as /dev/gdinput
         HostState hs = new HostState(this, root);
         main.post(() -> {
@@ -243,11 +251,22 @@ public class GuestService extends Service {
                 root.getPath());
         prep.environment().put("TMPDIR", getCacheDir().getPath());
         prep.environment().put("GD_DENSITY", Integer.toString(density));
+        if (goldfishPrepared) prep.environment().put("GD_GOLDFISH", "1");
         if (new File(home, "probe").exists()) prep.environment().put("GD_PROBE", "1");
         prep.redirectErrorStream(true);
         prep.redirectOutput(new File(home, "prepare.log"));
         int status = prep.start().waitFor();
         if (status != 0) throw new IOException("prepare-rootfs.sh exited with status " + status);
+
+        if (goldfishPrepared && !new File(root, ".gd/goldfish-active").isFile()) {
+            Native.configureGoldfishRenderer(false, 0, 0);
+            goldfishPrepared = false;
+            GoldfishRenderer.setStatus(this,
+                    "This guest image is not a supported Android 7/7.1 64-bit image. Software rendering selected.");
+        } else if (goldfishPrepared) {
+            GoldfishRenderer.setStatus(this,
+                    "Experimental Goldfish rendering enabled for this guest session.");
+        }
 
         ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", new File(home, "gd-run.sh").getPath(),
                 "--boot");
@@ -393,6 +412,7 @@ public class GuestService extends Service {
 
     private void stopGuest() {
         stopping = true;
+        Native.configureGoldfishRenderer(false, 0, 0);
         stopHostState();
         Provisioner.cancel();
         Process p = process;
