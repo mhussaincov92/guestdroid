@@ -126,4 +126,4 @@ fi
 
 echo "Built Android ARM64 in-process Goldfish renderer: $output/libguestdroid_goldfish_host.so"
 echo "It uses public EGL/GLES and the ANativeWindow adapter, and retains the loopback-only listener."
-echo "It is not yet connected to GuestView; the app remains on its existing software presenter."
+echo "The opt-in GuestView bridge is packaged, but remains disabled by default pending real-device guest-frame validation."
