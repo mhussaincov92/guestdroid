@@ -30,7 +30,7 @@ checks = {
     "stream rejects non-local listener binds": "if (!localhost_only) return int(ERR_INVALID_SOCKET);" in stream_cpp,
     "stream listener binds to loopback address": "htonl(INADDR_LOOPBACK)" in stream_cpp and "::bind(m_sock" in stream_cpp,
     "stream client rejects non-loopback addresses": "loopback.s_addr != htonl(INADDR_LOOPBACK)" in stream_cpp,
-    "stream uses public POSIX sockets rather than private libcutils": "#include <cutils/sockets.h>" not in stream_cpp and "::socket(AF_INET" in stream_cpp,
+    "stream uses public POSIX sockets rather than private libcutils": "#include <cutils/sockets.h>" not in stream_cpp and "#include <sys/socket.h>" in stream_cpp and "::socket(AF_INET" in stream_cpp,
     "guest thread state uses NDK thread_local storage": "static thread_local EGLThreadInfo info;" in thread_cpp and "bionic_tls.h" not in thread_h,
     "shared GL metadata no longer requires private libutils containers": (
         "std::map<GLuint, BufferData*>" in shared_h
