@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fetch and patch the matched AOSP Goldfish guest/host pair, then verify the transport.
+# Fetch and patch the matched AOSP Goldfish pair, build its codecs, then test its real TcpStream.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 build="$root/build/goldfish"
@@ -29,11 +29,18 @@ git -C "$source" clean -fd
 python3 "$root/native/goldfish/patch_source.py" "$source"
 python3 "$root/native/goldfish/check_source.py" "$source"
 
+opengl="$source/tools/emulator/opengl"
 cxx=${CXX:-c++}
-"$cxx" -std=c++17 -O2 -Wall -Wextra -Werror \
-    "$root/native/goldfish/transport_smoke.cpp" -pthread \
-    -o "$build/transport-smoke"
+"$cxx" -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter \
+    -I"$opengl/shared/OpenglCodecCommon" \
+    -I"$opengl/host/include/libOpenglRender" \
+    "$root/native/goldfish/transport_smoke.cpp" \
+    "$opengl/shared/OpenglCodecCommon/TcpStream.cpp" \
+    -pthread -o "$build/transport-smoke"
 "$build/transport-smoke"
 
-echo "Matched Goldfish transport sources prepared at: $source"
-echo "The full Android host GLES decoder is a separate build stage; no GPU acceleration is enabled by this transport build."
+# Build the paired guest encoders and host decoders from the same three AOSP protocol specs.
+sh "$root/native/goldfish/build-codecs.sh"
+
+echo "Matched Goldfish codecs and loopback transport built from AOSP $revision."
+echo "The ANativeWindow RenderServer integration remains separate; guest software rendering stays active."
