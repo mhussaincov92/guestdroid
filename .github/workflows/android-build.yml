@@ -21,6 +21,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      GUESTDROID_SIGNING_ENABLED: ${{ secrets.GUESTDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Check out GuestDroid
         uses: actions/checkout@v4
@@ -74,32 +75,51 @@ jobs:
       - name: Build PRoot and its loader
         run: native/proot/build.sh
 
-      - name: Create CI debug signing key
-        run: |
-          mkdir -p "$HOME/.android"
-          keytool -genkeypair -noprompt \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -keypass android \
-            -alias androiddebugkey \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA -keysize 2048 -validity 10000
-
       - name: Build legacy TalkBack guest component (portable build diagnostics)
         run: sh -x guestapp/talkback5/build.sh "$GITHUB_WORKSPACE/build/talkback5"
 
       - name: Build GuestDroid APK
-        run: tools/build-apk.sh
-
-      - name: Verify APK exists and inspect package
+        env:
+          GUESTDROID_KEYSTORE_BASE64: ${{ secrets.GUESTDROID_KEYSTORE_BASE64 }}
+          GUESTDROID_KEYSTORE_PASSWORD: ${{ secrets.GUESTDROID_KEYSTORE_PASSWORD }}
+          GUESTDROID_KEY_ALIAS: ${{ secrets.GUESTDROID_KEY_ALIAS }}
+          GUESTDROID_KEY_PASSWORD: ${{ secrets.GUESTDROID_KEY_PASSWORD }}
         run: |
-          test -s build/guestdroid.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/guestdroid.apk | head -n 5
-          sha256sum build/guestdroid.apk
+          if [ "$GUESTDROID_SIGNING_ENABLED" = "true" ]; then
+            : "\${GUESTDROID_KEYSTORE_PASSWORD:?Set the GUESTDROID_KEYSTORE_PASSWORD Actions secret}"
+            : "\${GUESTDROID_KEY_ALIAS:?Set the GUESTDROID_KEY_ALIAS Actions secret}"
+            mkdir -p "$HOME/.android"
+            printf '%s' "$GUESTDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/guestdroid-signing.jks"
+            chmod 600 "$HOME/.android/guestdroid-signing.jks"
+            export GUESTDROID_KEYSTORE="$HOME/.android/guestdroid-signing.jks"
+            if [ -z "$GUESTDROID_KEY_PASSWORD" ]; then
+              export GUESTDROID_KEY_PASSWORD="$GUESTDROID_KEYSTORE_PASSWORD"
+            fi
+            tools/build-apk.sh
+          else
+            echo "::warning::No persistent GuestDroid signing key is configured. Building an unsigned verification APK; no installable APK artifact will be published."
+            GUESTDROID_UNSIGNED=1 tools/build-apk.sh
+          fi
 
-      - name: Upload debug-signed APK artifact
+      - name: Verify APK and inspect package
+        run: |
+          if [ "$GUESTDROID_SIGNING_ENABLED" = "true" ]; then
+            test -s build/guestdroid.apk
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/guestdroid.apk | head -n 5
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs build/guestdroid.apk
+            sha256sum build/guestdroid.apk
+          else
+            test -s build/guestdroid-unsigned.apk
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/guestdroid-unsigned.apk | head -n 5
+            "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c 4 build/guestdroid-unsigned.apk
+            sha256sum build/guestdroid-unsigned.apk
+          fi
+
+      - name: Upload persistently signed APK artifact
+        if: ${{ env.GUESTDROID_SIGNING_ENABLED == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: guestdroid-arm64-debug-apk
+          name: guestdroid-arm64-stable-signed-apk
           path: build/guestdroid.apk
           if-no-files-found: error
           retention-days: 14
