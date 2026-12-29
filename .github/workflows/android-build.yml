@@ -78,6 +78,9 @@ jobs:
       - name: Build matched Goldfish guest encoders and host decoders
         run: sh tests/run-goldfish-transport-tests.sh
 
+      - name: Build Android in-process Goldfish host renderer
+        run: sh native/goldfish/build-host-renderer.sh
+
       - name: Build PRoot and its loader
         run: native/proot/build.sh
 
