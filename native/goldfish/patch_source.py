@@ -666,10 +666,10 @@ def patch_renderer_crop(framebuffer_h: Path, framebuffer_cpp: Path,
     const GLfloat u1 = static_cast<GLfloat>(x + width) / static_cast<GLfloat>(m_width);
     const GLfloat vTop = 1.0f - static_cast<GLfloat>(y) / static_cast<GLfloat>(m_height);
     const GLfloat vBottom = 1.0f - static_cast<GLfloat>(y + height) / static_cast<GLfloat>(m_height);
-    GLfloat tcoords[] = { u0, vBottom,
-                           u0, vTop,
-                           u1, vBottom,
-                           u1, vTop };""",
+    GLfloat tcoords[] = { u0, vTop,
+                           u0, vBottom,
+                           u1, vTop,
+                           u1, vBottom };""",
         "map cropped source pixels to texture coordinates",
     )
     colorbuffer_cpp.write_text(source, encoding="utf-8")
