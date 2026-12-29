@@ -14,6 +14,7 @@ shared_h = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGroup
 shared_cpp = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGroup.cpp").read_text()
 
 emugen_main = (root / "tools/emulator/opengl/host/tools/emugen/main.cpp").read_text()
+host_connection = (root / "tools/emulator/opengl/system/OpenglSystemCommon/HostConnection.cpp").read_text()
 gles1_encoder = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp").read_text()
 gles1_header = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.h").read_text()
 gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp").read_text()
@@ -21,6 +22,7 @@ gles2_header = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.h").r
 
 checks = {
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
+    "guest connection avoids Android-only gettid diagnostics": "gettid()" not in host_connection,
     "GLES 1 encoder checks full-width VBO offsets": "pointerToProtocolOffset" in gles1_encoder and "UINT32_MAX" in gles1_encoder,
     "GLES 1 invalid offsets cancel the draw": "bool sendVertexData(unsigned first, unsigned count);" in gles1_header and gles1_encoder.count("if (!ctx->sendVertexData(") == 3,
     "GLES 1 checks its index-buffer offset": "pointerToProtocolOffset(indices, 0, &indexOffset)" in gles1_encoder,
