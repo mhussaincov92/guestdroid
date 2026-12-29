@@ -15,6 +15,19 @@ mkdir -p "$root/build"
 rm -f "$root/build/guestdroid.apk" "$root/build/guestdroid-unsigned.apk"
 rm -rf "$out" && mkdir -p "$out/lib/arm64-v8a" "$out/gen" "$out/classes" "$out/assets"
 
+# Goldfish's guest client codecs and Android host renderer must come from one pinned AOSP revision.
+goldfish_host="$root/build/goldfish/host-renderer/libguestdroid_goldfish_host.so"
+goldfish_guest="$root/build/goldfish/guest-libs"
+if [ ! -s "$goldfish_host" ] || [ ! -s "$goldfish_guest/libGLESv1_enc.so" ] \
+        || [ ! -s "$goldfish_guest/libGLESv2_enc.so" ] \
+        || [ ! -s "$goldfish_guest/lib_renderControl_enc.so" ] \
+        || [ ! -s "$goldfish_guest/libOpenglSystemCommon.so" ]; then
+    sh "$root/tests/run-goldfish-transport-tests.sh"
+    sh "$root/native/goldfish/build-host-renderer.sh"
+fi
+test -s "$goldfish_host"
+cp "$goldfish_host" "$out/lib/arm64-v8a/libguestdroid_goldfish_host.so"
+
 if [ "${GUESTDROID_BUILD_VIRGL:-1}" = "1" ]; then
     "$root/native/virgl/build.sh"
     test -s "$root/build/virgl/libvirgl-server.so"
@@ -23,10 +36,16 @@ fi
 "$root/native/gdsup/build.sh" "$out/bin" >/dev/null
 cp "$out/bin/gdsup" "$out/lib/arm64-v8a/libgdsup.so"
 cp "$proot/libproot.so" "$proot/libproot-loader.so" "$out/lib/arm64-v8a/"
-"$cc" -Wl,-z,max-page-size=16384 -shared -fPIC -O2 -Wall -Wextra -Wno-unused-parameter -o "$out/lib/arm64-v8a/libgdhost.so" \
+"$cc" -Wl,-z,max-page-size=16384 -shared -fPIC -O2 -Wall -Wextra -Wno-unused-parameter \
+	-L"$root/build/goldfish/host-renderer" -Wl,--no-as-needed -lguestdroid_goldfish_host -Wl,--as-needed \
+	-o "$out/lib/arm64-v8a/libgdhost.so" \
 	"$root/app/jni/gdhost.c" "$root/app/jni/ext4.c" "$root/app/jni/erofs.c" -landroid -lnativewindow -llog -laaudio
 cp "$root/tools/gd-run.sh" "$root/tools/prepare-rootfs.sh" "$root/tools/vintf-kernel.awk" "$out/assets/"
 "$root/native/build-guest.sh" "$out/assets/guest/bin" "$out/assets/guest/lib" >/dev/null
+# installGuestFiles copies these flat guest/lib assets into the extracted system's .gd/lib.
+cp "$goldfish_guest/libGLESv1_enc.so" "$goldfish_guest/libGLESv2_enc.so" \
+    "$goldfish_guest/lib_renderControl_enc.so" "$goldfish_guest/libOpenglSystemCommon.so" \
+    "$out/assets/guest/lib/"
 
 "$bt/aapt2" compile --dir "$root/app/res" -o "$out/res.zip"
 "$bt/aapt2" link -o "$out/base.apk" --manifest "$root/app/AndroidManifest.xml" -I "$plat/android.jar" \
