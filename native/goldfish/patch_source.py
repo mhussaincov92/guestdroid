@@ -150,7 +150,17 @@ def patch_tcp_stream(path: Path) -> None:
 
 
 def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
+    header_path = gles1.parent / "GLEncoder.h"
+    header = header_path.read_text(encoding="utf-8")
+    header = replace_once(header, "    void sendVertexData(unsigned first, unsigned count);",
+                          "    bool sendVertexData(unsigned first, unsigned count);",
+                          "make GLES 1 draw preparation report failure")
+    header_path.write_text(header, encoding="utf-8")
+
     one = gles1.read_text(encoding="utf-8")
+    one = replace_once(one, "void GLEncoder::sendVertexData(unsigned int first, unsigned int count)",
+                       "bool GLEncoder::sendVertexData(unsigned int first, unsigned int count)",
+                       "return GLES 1 draw preparation status")
     one = replace_once(one, '#include <assert.h>\n',
                        '#include <assert.h>\n#include <stdint.h>\n',
                        "include pointer-width types in GLES 1 encoder")
@@ -175,7 +185,7 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
                 if (!pointerToProtocolOffset(state->data, static_cast<uintptr_t>(firstIndex), &vboOffset)) {
                     LOGE("GLES 1 buffer offset exceeds the 32-bit Goldfish wire format\\n");
                     this->setError(GL_INVALID_VALUE);
-                    return;
+                    return false;
                 }
 
                 switch(i) {"""
@@ -200,6 +210,21 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
             ctx->glDrawElementsOffset(ctx, mode, count, type, indexOffset);"""
     one = replace_once(one, old_index, new_index,
                        "validate GLES 1 element-buffer offset before encoding")
+    one = replace_once(
+        one,
+        "    }\\n}\\n\\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
+        "    }\\n    return true;\\n}\\n\\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
+        "return successful GLES 1 draw preparation",
+    )
+    one = replace_once(one, "    ctx->sendVertexData(first, count);",
+                       "    if (!ctx->sendVertexData(first, count)) return;",
+                       "cancel GLES 1 draw when VBO offset is invalid")
+    one = replace_once(one, "            ctx->sendVertexData(0, count);",
+                       "            if (!ctx->sendVertexData(0, count)) return;",
+                       "cancel GLES 1 indexed draw when VBO offset is invalid")
+    one = replace_once(one, "            ctx->sendVertexData(minIndex, maxIndex - minIndex + 1);",
+                       "            if (!ctx->sendVertexData(minIndex, maxIndex - minIndex + 1)) return;",
+                       "cancel GLES 1 adjusted indexed draw when VBO offset is invalid")
     gles1.write_text(one, encoding="utf-8")
 
     two = gles2.read_text(encoding="utf-8")
