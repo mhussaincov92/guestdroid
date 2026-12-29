@@ -4,6 +4,17 @@ from pathlib import Path
 import sys
 
 root = Path(sys.argv[1])
+repo_root = Path(__file__).resolve().parents[2]
+gdhost = (repo_root / "app/jni/gdhost.c").read_text()
+native_java = (repo_root / "app/java/io/github/aaron_gh/guestdroid/Native.java").read_text()
+goldfish_settings = (repo_root / "app/java/io/github/aaron_gh/guestdroid/GoldfishRenderer.java").read_text()
+display_settings = (repo_root / "app/java/io/github/aaron_gh/guestdroid/DisplaySettingsActivity.java").read_text()
+guest_service = (repo_root / "app/java/io/github/aaron_gh/guestdroid/GuestService.java").read_text()
+prepare_rootfs = (repo_root / "tools/prepare-rootfs.sh").read_text()
+apk_build = (repo_root / "tools/build-apk.sh").read_text()
+guest_codec_build = (repo_root / "native/goldfish/build-codecs.sh").read_text()
+host_renderer_build = (repo_root / "native/goldfish/build-host-renderer.sh").read_text()
+goldfish_bridge = (repo_root / "native/goldfish/android/GoldfishRendererBridge.cpp").read_text()
 client = (root / "tools/emulator/opengl/system/OpenglSystemCommon/HostConnection.cpp").read_text()
 server = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp").read_text()
 stream_h = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/TcpStream.h").read_text()
@@ -38,6 +49,61 @@ gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp"
 gles2_header = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.h").read_text()
 
 checks = {
+    "software presenter dynamically loads the optional Goldfish renderer": (
+        'dlopen("libguestdroid_goldfish_host.so", RTLD_NOW | RTLD_LOCAL)' in gdhost
+        and "dlsym(handle, \"guestdroid_goldfish_prepare\")" in gdhost
+        and "#include \"../../native/goldfish/android/GoldfishRendererBridge.h\"" not in gdhost
+    ),
+    "software framebuffer remains active unless Goldfish owns the Surface": (
+        "if (goldfish_surface_active) return;" in gdhost
+        and "ANativeWindow_lock(window" in gdhost
+    ),
+    "surface replacement detaches and reattaches Goldfish": (
+        "Java_io_github_aaron_1gh_guestdroid_Native_setSurface" in gdhost
+        and "goldfish_detach_locked();" in gdhost
+        and "attach_goldfish_surface_locked();" in gdhost
+    ),
+    "rotation and logical crop are routed through the native renderer": (
+        "goldfish_rotation_locked(goldfish_rotation)" in gdhost
+        and "goldfish_crop_locked(crop_x, crop_y, crop_w, crop_h)" in gdhost
+    ),
+    "Java exposes the guarded Goldfish renderer lifecycle": (
+        "static native boolean configureGoldfishRenderer(boolean enabled, int framebufferWidth, int framebufferHeight)" in native_java
+    ),
+    "experimental Goldfish preference defaults off": (
+        'getBoolean(KEY_ENABLED, false)' in goldfish_settings
+    ),
+    "Goldfish option has a labelled accessible control and live status": (
+        "setContentDescription(getString(R.string.display_goldfish_toggle_accessibility))" in display_settings
+        and "setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)" in display_settings
+    ),
+    "guest service preflights host before selecting Goldfish guest mode": (
+        "Native.configureGoldfishRenderer(true, panelWidth, panelHeight)" in guest_service
+        and 'prep.environment().put("GD_GOLDFISH", "1")' in guest_service
+        and 'new File(root, ".gd/goldfish-active").isFile()' in guest_service
+    ),
+    "guest service stops renderer on guest exit": (
+        guest_service.count("Native.configureGoldfishRenderer(false, 0, 0)") >= 3
+    ),
+    "rootfs keeps software default and gates Goldfish to Android 7": (
+        'GOLD_FISH=0' in prepare_rootfs
+        and '[ "$API" -eq 24 ] || [ "$API" -eq 25 ]' in prepare_rootfs
+        and 'qemu.gles=$GOLD_FISH' in prepare_rootfs
+        and "libc++_shared.so" in prepare_rootfs
+    ),
+    "APK packages optional host and guest renderer libraries without hard linking": (
+        "libguestdroid_goldfish_host.so" in apk_build
+        and "libc++_shared.so" in apk_build
+        and "-lguestdroid_goldfish_host" not in apk_build
+    ),
+    "both guest codecs and Android host renderer package the C++ runtime": (
+        'cp "$runtime" "$guest_lib/libc++_shared.so"' in guest_codec_build
+        and 'cp "$runtime" "$output/libc++_shared.so"' in host_renderer_build
+    ),
+    "Goldfish bridge owns an independent native-window reference": (
+        "ANativeWindow_acquire(window)" in goldfish_bridge
+        and "ANativeWindow_release(g_window)" in goldfish_bridge
+    ),
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
     "guest connection avoids Android-only gettid diagnostics": "gettid()" not in host_connection,
     "host renderer uses Android ANativeWindow platform types": "#if defined(__ANDROID__)" in platform_types and "ANativeWindow* FBNativeWindowType" in platform_types,
