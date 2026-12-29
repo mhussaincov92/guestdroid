@@ -574,9 +574,11 @@ def patch_renderer_api(path: Path) -> None:
 
 def patch_renderer_thread_info(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    prefix = '#include "ThreadInfo.h"\n'
-    if not text.startswith(prefix):
+    marker = '#include "ThreadInfo.h"\\n'
+    marker_pos = text.find(marker)
+    if marker_pos < 0:
         raise SystemExit("renderer ThreadInfo.cpp include header changed")
+    content_start = marker_pos + len(marker)
     body = """// C++ thread-local storage keeps renderer state private to each render thread.
 static thread_local RenderThreadInfo s_renderThreadInfo;
 
@@ -585,7 +587,8 @@ RenderThreadInfo *getRenderThreadInfo()
     return &s_renderThreadInfo;
 }
 """
-    path.write_text(text[:len(prefix)] + "\n" + body, encoding="utf-8")
+    path.write_text(text[:content_start] + "\\n" + body, encoding="utf-8")
+
 
 
 def patch_shared_group(header: Path, source: Path) -> None:
