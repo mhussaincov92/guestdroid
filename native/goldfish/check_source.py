@@ -25,6 +25,12 @@ renderer_thread_header = (root / "tools/emulator/opengl/host/libs/libOpenglRende
 renderer_egl_dispatch = (root / "tools/emulator/opengl/host/libs/libOpenglRender/EGLDispatch.cpp").read_text()
 renderer_gles1_dispatch = (root / "tools/emulator/opengl/host/libs/libOpenglRender/GLDispatch.cpp").read_text()
 renderer_gles2_dispatch = (root / "tools/emulator/opengl/host/libs/libOpenglRender/GL2Dispatch.cpp").read_text()
+framebuffer_header = (root / "tools/emulator/opengl/host/libs/libOpenglRender/FrameBuffer.h").read_text()
+framebuffer_source = (root / "tools/emulator/opengl/host/libs/libOpenglRender/FrameBuffer.cpp").read_text()
+colorbuffer_header = (root / "tools/emulator/opengl/host/libs/libOpenglRender/ColorBuffer.h").read_text()
+colorbuffer_source = (root / "tools/emulator/opengl/host/libs/libOpenglRender/ColorBuffer.cpp").read_text()
+render_api_header = (root / "tools/emulator/opengl/host/include/libOpenglRender/render_api.h").read_text()
+render_api_source = (root / "tools/emulator/opengl/host/libs/libOpenglRender/render_api.cpp").read_text()
 gles1_encoder = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp").read_text()
 gles1_header = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.h").read_text()
 gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp").read_text()
@@ -35,6 +41,11 @@ checks = {
     "guest connection avoids Android-only gettid diagnostics": "gettid()" not in host_connection,
     "host renderer uses Android ANativeWindow platform types": "#if defined(__ANDROID__)" in platform_types and "ANativeWindow* FBNativeWindowType" in platform_types,
     "host renderer loads Android public EGL and GLES drivers": '"libEGL.so"' in renderer_egl_dispatch and '"libGLESv1_CM.so"' in renderer_gles1_dispatch and '"libGLESv2.so"' in renderer_gles2_dispatch,
+    "host renderer exposes source-pixel crop API": "setOpenGLDisplayCrop(int x, int y, int width, int height)" in render_api_header and "fb->setDisplayCrop(x, y, width, height)" in render_api_source,
+    "framebuffer crop defaults to the complete guest panel": "m_cropW(p_width)" in framebuffer_source and "m_cropH(p_height)" in framebuffer_source,
+    "framebuffer presents the selected crop": "post(m_cropX, m_cropY, m_cropW, m_cropH)" in framebuffer_source,
+    "color buffer draws using cropped texture coordinates": "u0, vBottom" in colorbuffer_source and "u1, vTop" in colorbuffer_source,
+    "color buffer clamps crop dimensions to texture bounds": "m_width) - x" in colorbuffer_source and "m_height) - y" in colorbuffer_source,
     "host renderer thread state uses C++ TLS": "static thread_local RenderThreadInfo" in renderer_thread_info and "cutils/threads.h" not in renderer_thread_info,
     "renderer shutdown connection uses loopback": 'stream->connect("127.0.0.1", s_renderPort)' in renderer_api and 'stream->connect("localhost", s_renderPort)' not in renderer_api,
     "renderer start failures release framebuffer": "FrameBuffer::finalize();" in renderer_api and "if (!s_renderThread->start())" in renderer_api,
