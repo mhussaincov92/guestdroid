@@ -1,0 +1,13 @@
+diff --git a/tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp b/tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp
+index 0000000..0000000 100644
+--- a/tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp
++++ b/tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp
+@@ -39,7 +39,7 @@ RenderServer *RenderServer::create(int port)
+ }
+ 
+ server->m_listenSock = new TcpStream();
+-if (server->m_listenSock->listen(port) < 0) {
++if (server->m_listenSock->listen(port, true) < 0) {
+ ERR("RenderServer::create failed to listen on port %d\n", port);
+ delete server;
+ return NULL;
