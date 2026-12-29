@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the small GuestDroid transport changes to the pinned AOSP source."""
+"""Apply Android/GuestDroid compatibility changes to the pinned AOSP Goldfish source."""
 from pathlib import Path
 import sys
 
@@ -15,6 +15,8 @@ def patch_client(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     text = replace_once(text, "#define USE_QEMU_PIPE 1", "#define USE_QEMU_PIPE 0",
                         "select the TCP transport")
+    text = replace_once(text, '#include "QemuPipeStream.h"\n', "",
+                        "remove the unused QEMU pipe dependency")
 
     address_count = text.count('stream->connect("10.0.2.2", STREAM_PORT_NUM)')
     if address_count != 2:
@@ -63,13 +65,256 @@ def patch_server(path: Path) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def patch_tcp_stream(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(text, "#include <cutils/sockets.h>\n", "",
+                        "remove private libcutils sockets")
+    text = replace_once(text, "#include <netinet/in.h>\n",
+                        "#include <arpa/inet.h>\n#include <netinet/in.h>\n",
+                        "use public POSIX IPv4 socket declarations")
+
+    old_listen = """int TcpStream::listen(unsigned short port, bool localhost_only)
+{
+    if (localhost_only) {
+        m_sock = socket_loopback_server(port, SOCK_STREAM);
+    } else {
+        m_sock = socket_inaddr_any_server(port, SOCK_STREAM);
+    }
+    if (!valid()) return int(ERR_INVALID_SOCKET);
+
+    return 0;
+}"""
+    new_listen = """int TcpStream::listen(unsigned short port, bool localhost_only)
+{
+    // GuestDroid never exposes the renderer to the network. Reject a request to
+    // bind all interfaces instead of relying only on the caller's boolean.
+    if (!localhost_only) return int(ERR_INVALID_SOCKET);
+
+    m_sock = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (!valid()) return int(ERR_INVALID_SOCKET);
+
+    int reuse = 1;
+    ::setsockopt(m_sock, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    struct sockaddr_in address = {};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    address.sin_port = htons(port);
+    if (::bind(m_sock, (struct sockaddr *)&address, sizeof(address)) < 0
+            || ::listen(m_sock, 8) < 0) {
+        ::close(m_sock);
+        m_sock = -1;
+        return int(ERR_INVALID_SOCKET);
+    }
+    return 0;
+}"""
+    text = replace_once(text, old_listen, new_listen,
+                        "replace private socket listener with loopback-only POSIX listener")
+
+    old_connect = """int TcpStream::connect(const char *hostname, unsigned short port)
+{
+    m_sock = socket_network_client(hostname, port, SOCK_STREAM);
+    if (!valid()) return -1;
+    return 0;
+}"""
+    new_connect = """int TcpStream::connect(const char *hostname, unsigned short port)
+{
+    // The GuestDroid client must never connect to a remote renderer.
+    struct in_addr loopback = {};
+    if (!hostname || ::inet_pton(AF_INET, hostname, &loopback) != 1
+            || loopback.s_addr != htonl(INADDR_LOOPBACK)) {
+        return -1;
+    }
+    m_sock = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (!valid()) return -1;
+
+    struct sockaddr_in address = {};
+    address.sin_family = AF_INET;
+    address.sin_addr = loopback;
+    address.sin_port = htons(port);
+    if (::connect(m_sock, (struct sockaddr *)&address, sizeof(address)) < 0) {
+        ::close(m_sock);
+        m_sock = -1;
+        return -1;
+    }
+    return 0;
+}"""
+    text = replace_once(text, old_connect, new_connect,
+                        "replace private socket client with loopback-only POSIX client")
+    path.write_text(text, encoding="utf-8")
+
+
+def patch_thread_info(header: Path, source: Path) -> None:
+    h = header.read_text(encoding="utf-8")
+    h = replace_once(h, "#include <pthread.h>\n#ifdef HAVE_ANDROID_OS\n#include <bionic_tls.h>\n#endif",
+                     "#include <pthread.h>",
+                     "remove private Bionic TLS headers")
+    h = replace_once(h, "    int           eglError;\n};",
+                     "    int           eglError;\n    ~EGLThreadInfo() { delete hostConn; }\n};",
+                     "release the per-thread host connection")
+    start = h.index("#ifdef HAVE_ANDROID_OS\n    // We have a dedicated TLS slot in bionic")
+    end_marker = "#endif // of _THREAD_INFO_H"
+    end = h.index(end_marker, start)
+    h = h[:start] + """inline EGLThreadInfo* getEGLThreadInfo() {
+    return slow_getEGLThreadInfo();
+}
+
+\n""" + h[end:]
+    header.write_text(h, encoding="utf-8")
+
+    s = source.read_text(encoding="utf-8")
+    include = '#include "ThreadInfo.h"\n#include "cutils/threads.h"'
+    s = replace_once(s, include,
+                     '#include "ThreadInfo.h"',
+                     "remove private cutils TLS storage")
+    function_start = s.index("thread_store_t s_tls = THREAD_STORE_INITIALIZER;")
+    function_end = s.index("\n}", s.index("EGLThreadInfo *slow_getEGLThreadInfo()", function_start)) + 2
+    s = s[:function_start] + """EGLThreadInfo *slow_getEGLThreadInfo()
+{
+    // NDK-safe thread-local storage. EGLThreadInfo releases its HostConnection
+    // when the owning thread exits.
+    static thread_local EGLThreadInfo info;
+    return &info;
+}""" + s[function_end:]
+    source.write_text(s, encoding="utf-8")
+
+
+def patch_shared_group(header: Path, source: Path) -> None:
+    h = header.read_text(encoding="utf-8")
+    h = replace_once(h,
+                     '#include <utils/KeyedVector.h>\n#include <utils/threads.h>\n#include <utils/List.h>',
+                     '#include <map>\n#include <list>\n#include <mutex>',
+                     "replace private libutils container and mutex headers")
+    h = replace_once(h,
+                     """    android::DefaultKeyedVector<GLuint, BufferData*>    m_buffers;
+    android::DefaultKeyedVector<GLuint, ProgramData*>    m_programs;
+    android::List<GLuint> m_shaders;
+    mutable android::Mutex       m_lock;""",
+                     """    std::map<GLuint, BufferData*> m_buffers;
+    std::map<GLuint, ProgramData*> m_programs;
+    std::list<GLuint> m_shaders;
+    mutable std::mutex m_lock;""",
+                     "use NDK-available STL containers and mutex")
+    header.write_text(h, encoding="utf-8")
+
+    s = source.read_text(encoding="utf-8")
+    s = replace_once(s, '#include "GLSharedGroup.h"',
+                     '#include "GLSharedGroup.h"\n#include <mutex>',
+                     "include STL lock support")
+    helper = """
+template <typename Map, typename Key>
+static typename Map::mapped_type valueFor(Map &values, const Key &key)
+{
+    auto it = values.find(key);
+    return it == values.end() ? nullptr : it->second;
+}
+
+template <typename Map, typename Key, typename Value>
+static void addPointer(Map &values, const Key &key, Value *value)
+{
+    auto result = values.emplace(key, value);
+    if (!result.second) delete value;
+}
+
+template <typename Map, typename Key, typename Value>
+static void replacePointer(Map &values, const Key &key, Value *value)
+{
+    auto it = values.find(key);
+    if (it == values.end()) values.emplace(key, value);
+    else {
+        delete it->second;
+        it->second = value;
+    }
+}
+
+template <typename Map, typename Key>
+static void removePointer(Map &values, const Key &key)
+{
+    auto it = values.find(key);
+    if (it != values.end()) {
+        delete it->second;
+        values.erase(it);
+    }
+}
+
+"""
+    s = replace_once(s, '#include <mutex>\n', '#include <mutex>\n' + helper,
+                     "add NDK-compatible owned map helpers")
+
+    old_ctor = """GLSharedGroup::GLSharedGroup() :
+    m_buffers(android::DefaultKeyedVector<GLuint, BufferData*>(NULL)),
+    m_programs(android::DefaultKeyedVector<GLuint, ProgramData*>(NULL)),
+    m_shaders(android::List<GLuint>())
+{
+}"""
+    new_ctor = """GLSharedGroup::GLSharedGroup()
+{
+}"""
+    s = replace_once(s, old_ctor, new_ctor, "replace libutils container constructor")
+    old_dtor = """GLSharedGroup::~GLSharedGroup()
+{
+    m_buffers.clear();
+    m_programs.clear();
+}"""
+    new_dtor = """GLSharedGroup::~GLSharedGroup()
+{
+    for (auto &entry : m_buffers) delete entry.second;
+    for (auto &entry : m_programs) delete entry.second;
+}"""
+    s = replace_once(s, old_dtor, new_dtor, "release shared GL object metadata")
+
+    s = s.replace("android::AutoMutex _lock(m_lock);",
+                  "std::lock_guard<std::mutex> _lock(m_lock);")
+    s = s.replace("m_buffers.valueFor(bufferId)", "valueFor(m_buffers, bufferId)")
+    s = s.replace("m_programs.valueFor(program)", "valueFor(m_programs, program)")
+    s = replace_once(s, "m_buffers.add(bufferId, new BufferData(size, data));",
+                     "addPointer(m_buffers, bufferId, new BufferData(size, data));",
+                     "insert shared buffer metadata")
+    s = replace_once(s, "m_buffers.replaceValueFor(bufferId, new BufferData(size, data));",
+                     "replacePointer(m_buffers, bufferId, new BufferData(size, data));",
+                     "replace shared buffer metadata")
+    s = replace_once(s, "m_buffers.removeItem(bufferId);",
+                     "removePointer(m_buffers, bufferId);",
+                     "remove shared buffer metadata")
+
+    old_program_add = """    ProgramData *pData = valueFor(m_programs, program);
+    if (pData) 
+    {   
+        m_programs.removeItem(program);
+        delete pData;
+    }
+
+    m_programs.add(program,new ProgramData());"""
+    new_program_add = """    removePointer(m_programs, program);
+    addPointer(m_programs, program, new ProgramData());"""
+    s = replace_once(s, old_program_add, new_program_add,
+                     "replace shared program metadata")
+    old_program_delete = """    ProgramData *pData = valueFor(m_programs, program);
+    if (pData)
+        delete pData;
+    m_programs.removeItem(program);"""
+    s = replace_once(s, old_program_delete, "    removePointer(m_programs, program);",
+                     "remove shared program metadata")
+    s = replace_once(s, "android::List<GLuint>::iterator iter;",
+                     "std::list<GLuint>::iterator iter;",
+                     "use standard shader list iterator")
+
+    if "android::" in s or "m_programs.removeItem" in s or "m_buffers.valueFor" in s:
+        raise SystemExit("libutils shared-group symbols remain after the NDK compatibility patch")
+    source.write_text(s, encoding="utf-8")
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit("usage: patch_source.py <AOSP checkout root>")
     root = Path(sys.argv[1])
-    patch_client(root / "tools/emulator/opengl/system/OpenglSystemCommon/HostConnection.cpp")
+    common = root / "tools/emulator/opengl/shared/OpenglCodecCommon"
+    system = root / "tools/emulator/opengl/system/OpenglSystemCommon"
+    patch_client(system / "HostConnection.cpp")
     patch_server(root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp")
-    print("Applied GuestDroid TCP-loopback client and host patches to the pinned AOSP source.")
+    patch_tcp_stream(common / "TcpStream.cpp")
+    patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
+    patch_shared_group(common / "GLSharedGroup.h", common / "GLSharedGroup.cpp")
+    print("Applied the pinned GuestDroid loopback, NDK socket, TLS and STL compatibility patches.")
 
 
 if __name__ == "__main__":
