@@ -497,6 +497,23 @@ RenderThread::~RenderThread()
     thread_cpp.write_text(source, encoding="utf-8")
 
 
+def patch_os_thread(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(text, '#include "osThread.h"\n',
+                        '#include "osThread.h"\n#include <stdint.h>\n',
+                        "include pointer-width thread result type")
+    text = replace_once(text, "    long long int ret=(long long int)retval;",
+                        "    intptr_t ret = reinterpret_cast<intptr_t>(retval);",
+                        "read POSIX thread result without pointer truncation")
+    text = replace_once(text, "    void *ret = (void *)self->Main();",
+                        "    void *ret = reinterpret_cast<void *>(static_cast<intptr_t>(self->Main()));",
+                        "store POSIX thread result at pointer width")
+    text = replace_once(text, "    self->m_exitStatus = (int)ret;",
+                        "    self->m_exitStatus = static_cast<int>(reinterpret_cast<intptr_t>(ret));",
+                        "recover POSIX thread result at pointer width")
+    path.write_text(text, encoding="utf-8")
+
+
 def patch_renderer_require_gles2(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     marker = """    if (!fb->m_caps.has_eglimage_texture_2d) {
@@ -970,6 +987,7 @@ def main() -> None:
     patch_renderer_platform_types(
         root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
     patch_renderer_thread_info(renderer / "ThreadInfo.cpp")
+    patch_os_thread(root / "tools/emulator/opengl/shared/OpenglOsUtils/osThreadUnix.cpp")
     patch_renderer_lifetime(
         renderer / "RenderServer.cpp",
         renderer / "RenderServer.h",
