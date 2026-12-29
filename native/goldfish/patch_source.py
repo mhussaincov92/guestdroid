@@ -190,6 +190,16 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
         if count == 0:
             raise SystemExit(f"GLES 1 pointer conversion: expected at least one occurrence of {expression}")
         one = one.replace(expression, "vboOffset")
+    old_index = "            ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"
+    new_index = """            GLuint indexOffset = 0;
+            if (!pointerToProtocolOffset(indices, 0, &indexOffset)) {
+                LOGE("GLES 1 index buffer offset exceeds the 32-bit Goldfish wire format\\n");
+                ctx->setError(GL_INVALID_VALUE);
+                return;
+            }
+            ctx->glDrawElementsOffset(ctx, mode, count, type, indexOffset);"""
+    one = replace_once(one, old_index, new_index,
+                       "validate GLES 1 element-buffer offset before encoding")
     gles1.write_text(one, encoding="utf-8")
 
     two = gles2.read_text(encoding="utf-8")
