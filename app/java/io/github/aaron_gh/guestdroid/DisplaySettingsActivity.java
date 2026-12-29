@@ -213,8 +213,13 @@ public final class DisplaySettingsActivity extends Activity {
                 }
                 int classification = result.hardwareRenderer
                         ? R.string.display_gpu_hardware_path : R.string.display_gpu_software_path;
-                status.setText(getString(R.string.display_gpu_available,
-                        result.vendor, result.renderer, result.version, getString(classification)));
+                String summary = getString(R.string.display_gpu_available,
+                        result.vendor, result.renderer, result.version, getString(classification));
+                String compatibility = result.goldfishHostRequirementsMet
+                        ? getString(R.string.display_gpu_goldfish_ready)
+                        : getString(R.string.display_gpu_goldfish_missing,
+                                result.missingGoldfishRequirements);
+                status.setText(summary + "\n" + compatibility);
             });
         }, "GuestDroidGpuProbe").start();
     }
