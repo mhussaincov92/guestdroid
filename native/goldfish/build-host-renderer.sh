@@ -114,7 +114,11 @@ header=$("$readelf" -h "$output/libguestdroid_goldfish_host.so")
 echo "$header" | grep -q "Class:.*ELF64"
 echo "$header" | grep -q "Machine:.*AArch64"
 dynamic=$("$readelf" -d "$output/libguestdroid_goldfish_host.so")
-echo "$dynamic" | grep -q "libc++_shared.so"
+if echo "$dynamic" | grep -q "libc++_shared.so"; then
+    echo "Host renderer uses the packaged Android C++ shared runtime."
+else
+    echo "Host renderer does not require the C++ shared runtime; a copy is packaged for the guest codecs."
+fi
 if echo "$dynamic" | grep -Eqi 'X11|libGL\.so'; then
     echo "Host renderer unexpectedly depends on desktop X11/OpenGL" >&2
     exit 1
