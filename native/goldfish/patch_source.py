@@ -70,7 +70,7 @@ def patch_tcp_stream(path: Path) -> None:
     text = replace_once(text, "#include <cutils/sockets.h>\n", "",
                         "remove private libcutils sockets")
     text = replace_once(text, "#include <netinet/in.h>\n",
-                        "#include <arpa/inet.h>\n#include <netinet/in.h>\n",
+                        "#include <arpa/inet.h>\n#include <netinet/in.h>\n#include <sys/socket.h>\n",
                         "use public POSIX IPv4 socket declarations")
 
     old_listen = """int TcpStream::listen(unsigned short port, bool localhost_only)
