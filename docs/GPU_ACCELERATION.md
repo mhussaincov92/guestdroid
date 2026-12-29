@@ -31,22 +31,34 @@ The Android emulator's established design is API forwarding: guest EGL/GLES libr
 For Android 7, the older Goldfish/emugl generation is the nearer starting point than assuming a modern gfxstream build can be dropped in. AOSP's Android 7.0 emulator product explicitly packages `libEGL_emulation`, `libGLESv2_emulation`, `libGLESv2_enc`, `lib_renderControl_enc` and the software `libGLES_android` side by side:
 - https://android.googlesource.com/platform/build/+/android-7.0.0_r14/target/product/emulator.mk
 
-The emulator's documented fast-pipe service name `opengles` connects to its OpenGL ES emulation process (the older documentation describes a TCP transport on port 22468):
-- https://android.googlesource.com/platform/external/qemu/+/refs/heads/master/docs/ANDROID-QEMU-PIPE.TXT
+The older AOSP Goldfish source exposes a second route that is especially interesting for GuestDroid: a dormant TCP transport in `HostConnection.cpp`. It defines port `22468`, defaults `USE_QEMU_PIPE` to `1`, and has an alternate `TcpStream` connection to `10.0.2.2:22468` when that flag is disabled. This is an AOSP source-level option, not proof that the installed guest binary already has it enabled. The exact source revision and ABI compatibility still need to be checked against the downloaded Android 7 image:
+- https://android.googlesource.com/platform/development/%2B/ad716fc4124ad18ee91e2a334ffc790cc7c02e09/tools/emulator/opengl/system/OpenglSystemCommon/HostConnection.cpp
 
-This means the installed Android 7 image may already contain a guest-side Goldfish encoder. The new **Inspect Installed Guest Graphics** diagnostic reads the selected image's build properties, guest command line, EGL configuration and candidate encoder libraries. It is read-only. We should inspect the actual downloaded image before deciding whether to adapt that existing guest client or build a separate Mesa `virpipe` client.
+The TCP path is distinct from the QEMU-pipe `opengles` service-name handshake. In TCP mode, the guest opens a stream directly and sends the same encoded GLES/render-control command stream. The matching AOSP host `RenderThread` reads the stream and feeds it to the GLESv1 decoder, GLESv2 decoder and render-control decoder:
+- https://android.googlesource.com/platform/development/%2B/ad716fc4124ad18ee91e2a334ffc790cc7c02e09/tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.cpp
+
+For GuestDroid, PRoot does not create a separate network namespace, so guest processes use the Android app's network namespace. A GuestDroid-specific build of the guest transport could therefore target `127.0.0.1:22468` instead of the emulator-only `10.0.2.2` gateway. The matching host listener must bind to loopback only: AOSP's `TcpStream::listen(port, localhost_only)` supports this, but the old `RenderServer::create` calls `listen(port)` without the loopback flag. GuestDroid must change that call to `listen(port, true)`; an all-interface listener is not acceptable.
+
+This means the installed Android 7 image may already contain a guest-side Goldfish encoder. The new **Inspect Installed Guest Graphics** diagnostic reads the selected image's build properties, guest command line, EGL configuration and candidate encoder libraries. It is read-only. The source TCP branch can preserve the existing GLES encoders, but GuestDroid still needs to rebuild the transport library for the guest ABI/API level and confirm it matches the libraries in the actual image.
 
 Modern gfxstream is also a candidate for later guest versions, but carries a substantially larger generated protocol and dependency stack.
 
 **Important GuestDroid gap:** `native/gdsup/gdsup.c` currently creates `/dev/qemu_pipe` as a FIFO, fills it and holds it open. The source comment says this is intentionally done to let idle emulator clients open the device and block without consuming CPU. It does not implement the QEMU pipe device protocol and is not a graphics transport. Merely changing `qemu.gles=0` to `1` would make guest emulator EGL clients expect a service that does not exist.
 
-A viable Goldfish-based route would need:
-1. A guest-side EGL/GLES encoder built for the guest ABI and API level, with its gralloc / framebuffer integration understood.
-2. A real, framed transport in place of the blocking FIFO. This could be a carefully implemented QEMU pipe-compatible endpoint or a GuestDroid-specific Unix-domain socket transport. It must support multiple contexts, command ordering, resource lifetime, errors and synchronization.
-3. An Android-side renderer service/library in the GuestDroid app. It would create host EGL contexts, decode guest commands and issue GLES calls using the host Android driver. It must not attempt to load arbitrary private vendor blobs directly.
-4. A framebuffer/resource hand-off to the existing display path, with a safe software fallback when the host renderer cannot initialise.
+**Host renderer porting constraints:** AOSP's older `libOpenglRender` is not a ready-made Android app library. Its Linux renderer starts a separate `emulator_renderer` process, and its Linux subwindow implementation uses X11. `FrameBuffer::initialize` creates an EGL window surface and uses it as the render target. GuestDroid needs an Android in-process renderer path: provide an `ANativeWindow` obtained from the app's own `Surface`, replace the Linux/X11 subwindow implementation, and run the render server on an app-owned thread. The renderer's EGL/GLES dispatch supports selecting libraries through `ANDROID_EGL_LIB`, `ANDROID_GLESv1_LIB` and `ANDROID_GLESv2_LIB`, which can be pointed at Android's public system EGL/GLES libraries after the NDK port is validated:
+- https://android.googlesource.com/platform/development/%2B/ad716fc4124ad18ee91e2a334ffc790cc7c02e09/tools/emulator/opengl/host/libs/libOpenglRender/EGLDispatch.cpp
+- https://android.googlesource.com/platform/development/%2B/ad716fc4124ad18ee91e2a334ffc790cc7c02e09/tools/emulator/opengl/host/libs/libOpenglRender/GLDispatch.cpp
 
-Goldfish remains worth comparing because Android 7's original emulator-era EGL stack was designed around it. The guest currently has no Goldfish pipe kernel device, however, and GuestDroid's FIFO cannot be used as a drop-in replacement for the required device protocol.
+The old host build also imports decoder and codec utility libraries and uses Android framework utility types. A custom NDK build must resolve those dependencies rather than assuming the desktop `Android.mk` host targets can be linked directly into an APK.
+
+A viable Goldfish-based route therefore needs:
+1. Verify the API24-era AOSP source against the installed Android 7 guest libraries.
+2. Build a guest `libOpenglSystemCommon` transport variant for the guest ABI. Preserve the GLESv1, GLESv2 and render-control encoders, switch their stream to `127.0.0.1:22468`, and leave the original guest libraries available for rollback.
+3. Port the matching host decoders/render server to Android/Bionic. Add an in-process server, use the app's `ANativeWindow` as the EGL window surface, select the public phone EGL/GLES libraries, and bind the TCP listener to `127.0.0.1` only.
+4. Add a diagnostic handshake and packet counters first. Validate multiple guest contexts, command ordering, resource lifetime, errors and synchronisation before treating any guest draw as accelerated.
+5. Hand the rendered frame to GuestDroid's existing display path, with a safe software fallback when the host renderer cannot initialise.
+
+Goldfish remains the leading first investigation because Android 7's original emulator-era EGL stack was designed around it. The proposed TCP transport is a source-level alternative to the absent QEMU pipe device; the existing FIFO must not be represented as a functioning pipe or reused as a graphics stream.
 
 ### VirGL and Android-hosted Linux containers
 
@@ -84,7 +96,7 @@ The sensible first attempt is to use the phone's already-installed Android EGL/G
 1. **Completed:** add screen-resolution profiles, preserve density, and add a host EGL/GLES capability probe.
 2. **Implemented, pending device validation:** package DroidNative's Android-native VirGL test server and add an optional foreground service on an app-private Unix socket. A listening socket alone does not prove GPU rendering.
 3. **Inspect the actual Android 7 image:** use the new read-only guest graphics diagnostic to determine whether Goldfish EGL/GLES encoders are present and what graphics configuration the image selects.
-4. **Choose and prove one guest path:** if Goldfish encoders are present, investigate implementing their `opengles` host protocol; otherwise build Mesa's Android/Bionic `virpipe` client and test one GLES clear/draw call through the VirGL socket.
+4. **Choose and prove one guest path:** if Goldfish encoders are present, test the API24-era Goldfish TCP transport with a loopback-only host renderer; otherwise build Mesa's Android/Bionic `virpipe` client and test one GLES clear/draw call through the VirGL socket.
 5. **Integrate only after proof:** add command ordering, resource handles, buffers, synchronisation, surface resize, errors and clean shutdown, then evaluate SurfaceFlinger/gralloc/HWC.
 6. **Acceptance gates:** retain software rendering as the default fallback; never enable acceleration unless its host context, guest handshake and first-frame tests all pass. Verify TalkBack/SandFly, touch mapping, rotation, lifecycle, restart and thermal/memory impact on real hardware.
 
