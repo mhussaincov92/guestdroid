@@ -497,6 +497,56 @@ RenderThread::~RenderThread()
     thread_cpp.write_text(source, encoding="utf-8")
 
 
+def patch_renderer_dispatch(egl: Path, gles1: Path, gles2: Path) -> None:
+    e = egl.read_text(encoding="utf-8")
+    e = replace_once(e, """#elif defined(__APPLE__)
+#define DEFAULT_EGL_LIB "libEGL_translator.dylib"
+#else
+#define DEFAULT_EGL_LIB "libEGL_translator.so"
+#endif""",
+        """#elif defined(__APPLE__)
+#define DEFAULT_EGL_LIB "libEGL_translator.dylib"
+#elif defined(__ANDROID__)
+#define DEFAULT_EGL_LIB "libEGL.so"
+#else
+#define DEFAULT_EGL_LIB "libEGL_translator.so"
+#endif""",
+        "use Android's public EGL driver")
+    egl.write_text(e, encoding="utf-8")
+
+    one = gles1.read_text(encoding="utf-8")
+    one = replace_once(one, """#elif defined(__APPLE__)
+#define DEFAULT_GLES_CM_LIB "libGLES_CM_translator.dylib"
+#else
+#define DEFAULT_GLES_CM_LIB "libGLES_CM_translator.so"
+#endif""",
+        """#elif defined(__APPLE__)
+#define DEFAULT_GLES_CM_LIB "libGLES_CM_translator.dylib"
+#elif defined(__ANDROID__)
+#define DEFAULT_GLES_CM_LIB "libGLESv1_CM.so"
+#else
+#define DEFAULT_GLES_CM_LIB "libGLES_CM_translator.so"
+#endif""",
+        "use Android's public GLES 1 driver")
+    gles1.write_text(one, encoding="utf-8")
+
+    two = gles2.read_text(encoding="utf-8")
+    two = replace_once(two, """#elif defined(__APPLE__)
+#define DEFAULT_GLES_V2_LIB "libGLES_V2_translator.dylib"
+#else
+#define DEFAULT_GLES_V2_LIB "libGLES_V2_translator.so"
+#endif""",
+        """#elif defined(__APPLE__)
+#define DEFAULT_GLES_V2_LIB "libGLES_V2_translator.dylib"
+#elif defined(__ANDROID__)
+#define DEFAULT_GLES_V2_LIB "libGLESv2.so"
+#else
+#define DEFAULT_GLES_V2_LIB "libGLES_V2_translator.so"
+#endif""",
+        "use Android's public GLES 2 driver")
+    gles2.write_text(two, encoding="utf-8")
+
+
 def patch_renderer_api(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     text = replace_once(text, 'stream->connect("localhost", s_renderPort)',
@@ -735,6 +785,7 @@ def main() -> None:
     patch_renderer_platform_types(
         root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
     patch_renderer_thread_info(renderer / "ThreadInfo.cpp")
+    patch_renderer_dispatch(renderer / "EGLDispatch.cpp", renderer / "GLDispatch.cpp", renderer / "GL2Dispatch.cpp")
     patch_renderer_api(renderer / "render_api.cpp")
     patch_renderer_lifetime(
         renderer / "RenderServer.cpp",
