@@ -43,6 +43,7 @@ cp "$proot/libproot.so" "$proot/libproot-loader.so" "$out/lib/arm64-v8a/"
 	-o "$out/lib/arm64-v8a/libgdhost.so" \
 	"$root/app/jni/gdhost.c" "$root/app/jni/ext4.c" "$root/app/jni/erofs.c" -landroid -lnativewindow -llog -laaudio -ldl
 cp "$root/tools/gd-run.sh" "$root/tools/prepare-rootfs.sh" "$root/tools/vintf-kernel.awk" "$out/assets/"
+cp "$root/tools/configure-goldfish-rootfs.sh" "$out/assets/"
 "$root/native/build-guest.sh" "$out/assets/guest/bin" "$out/assets/guest/lib" >/dev/null
 # installGuestFiles copies these flat guest/lib assets into the extracted system's .gd/lib.
 cp "$goldfish_guest/libGLESv1_enc.so" "$goldfish_guest/libGLESv2_enc.so" \
