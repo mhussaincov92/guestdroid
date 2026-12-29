@@ -72,6 +72,9 @@ jobs:
       - name: Run guest data backup archive regression tests
         run: sh tests/run-guest-data-backup-tests.sh
 
+      - name: Run reversible Goldfish guest rootfs tests
+        run: sh tests/run-goldfish-rootfs-tests.sh
+
       - name: Run Goldfish host graphics capability matcher tests
         run: sh tests/run-gpu-probe-tests.sh
 
