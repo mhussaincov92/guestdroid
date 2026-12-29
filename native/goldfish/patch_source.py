@@ -941,18 +941,30 @@ def main() -> None:
     patch_renderer_platform_types(
         root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
     patch_renderer_thread_info(renderer / "ThreadInfo.cpp")
-    patch_renderer_crop(\n        renderer / "FrameBuffer.h", renderer / "FrameBuffer.cpp",\n        renderer / "ColorBuffer.h", renderer / "ColorBuffer.cpp",\n        root / "tools/emulator/opengl/host/include/libOpenglRender/render_api.h",\n        renderer / "render_api.cpp",\n    )\n    patch_renderer_dispatch(renderer / "EGLDispatch.cpp", renderer / "GLDispatch.cpp", renderer / "GL2Dispatch.cpp")
-    patch_renderer_api(renderer / "render_api.cpp")
     patch_renderer_lifetime(
         renderer / "RenderServer.cpp",
         renderer / "RenderServer.h",
         renderer / "RenderThread.cpp",
         renderer / "RenderThread.h",
     )
+    patch_renderer_crop(
+        renderer / "FrameBuffer.h",
+        renderer / "FrameBuffer.cpp",
+        renderer / "ColorBuffer.h",
+        renderer / "ColorBuffer.cpp",
+        root / "tools/emulator/opengl/host/include/libOpenglRender/render_api.h",
+        renderer / "render_api.cpp",
+    )
+    patch_renderer_dispatch(
+        renderer / "EGLDispatch.cpp",
+        renderer / "GLDispatch.cpp",
+        renderer / "GL2Dispatch.cpp",
+    )
+    patch_renderer_api(renderer / "render_api.cpp")
     patch_tcp_stream(common / "TcpStream.cpp")
     patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
     patch_shared_group(common / "GLSharedGroup.h", common / "GLSharedGroup.cpp")
-    print("Applied pinned GuestDroid loopback, NDK, renderer lifecycle and 64-bit offset patches.")
+    print("Applied pinned GuestDroid loopback, NDK, renderer lifecycle, crop and 64-bit offset patches.")
 
 if __name__ == "__main__":
     main()
