@@ -399,13 +399,16 @@ def main() -> None:
     common = root / "tools/emulator/opengl/shared/OpenglCodecCommon"
     system = root / "tools/emulator/opengl/system/OpenglSystemCommon"
     patch_emugen(root / "tools/emulator/opengl/host/tools/emugen/main.cpp")
-    patch_guest_encoders(root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp",\n                         root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp")\n    patch_client(system / "HostConnection.cpp")
+    patch_guest_encoders(
+        root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp",
+        root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp",
+    )
+    patch_client(system / "HostConnection.cpp")
     patch_server(root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp")
     patch_tcp_stream(common / "TcpStream.cpp")
     patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
     patch_shared_group(common / "GLSharedGroup.h", common / "GLSharedGroup.cpp")
-    print("Applied the pinned GuestDroid loopback, NDK socket, TLS and STL compatibility patches.")
-
+    print("Applied the pinned GuestDroid loopback, NDK socket, TLS, STL and 64-bit offset compatibility patches.")
 
 if __name__ == "__main__":
     main()
