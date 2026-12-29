@@ -281,6 +281,7 @@ public class GuestService extends Service {
 
     private void onLaunched(Process started, File root) {
         if (started == null) {
+            Native.configureGoldfishRenderer(false, 0, 0);
             GuestDataBackup.endGuestSession();
             stopHostState();
             setState(State.FAILED);
@@ -295,6 +296,7 @@ public class GuestService extends Service {
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } finally {
+                    Native.configureGoldfishRenderer(false, 0, 0);
                     GuestDataBackup.endGuestSession();
                 }
             }, "GuestStoppedDuringStart");
@@ -320,6 +322,7 @@ public class GuestService extends Service {
                 GuestDataBackup.endGuestSession();
                 if (process == p) {
                     process = null;
+                    Native.configureGoldfishRenderer(false, 0, 0);
                     killStrays();
                     stopHostState();
                     setState(end);
