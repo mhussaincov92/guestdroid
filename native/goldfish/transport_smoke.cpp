@@ -1,98 +1,92 @@
-#include <arpa/inet.h>
-#include <cerrno>
+#include "TcpStream.h"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <thread>
-#include <unistd.h>
 
 namespace {
-bool send_all(int fd, const void *data, size_t length) {
-    const auto *bytes = static_cast<const unsigned char *>(data);
-    size_t sent = 0;
-    while (sent < length) {
-        ssize_t n = ::send(fd, bytes + sent, length - sent, 0);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return false;
-        sent += static_cast<size_t>(n);
-    }
-    return true;
-}
-
-bool recv_all(int fd, void *data, size_t length) {
-    auto *bytes = static_cast<unsigned char *>(data);
-    size_t received = 0;
-    while (received < length) {
-        ssize_t n = ::recv(fd, bytes + received, length - received, 0);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return false;
-        received += static_cast<size_t>(n);
-    }
-    return true;
-}
+constexpr unsigned short kPort = 22468;
+constexpr uint32_t kExpectedAck = 0x47444631; // GDF1, a test-only acknowledgement.
 }
 
 int main() {
-    static_assert(sizeof(uint32_t) == 4, "Goldfish handshake must be four bytes");
+    static_assert(sizeof(unsigned int) == 4, "Goldfish clientFlags must be four bytes");
 
-    int listener = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (listener < 0) return 1;
+    TcpStream listener;
+    if (listener.listen(kPort, true) < 0) {
+        std::fprintf(stderr, "AOSP TcpStream could not bind 127.0.0.1:%u\n", kPort);
+        return 1;
+    }
 
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    address.sin_port = 0;
-    if (::bind(listener, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0
-            || ::listen(listener, 1) != 0) {
-        ::close(listener);
+    TcpStream publicBind;
+    if (publicBind.listen(static_cast<unsigned short>(kPort + 1), false) == 0) {
+        std::fprintf(stderr, "TcpStream unexpectedly accepted a non-loopback bind request\n");
         return 2;
     }
 
-    socklen_t address_length = sizeof(address);
-    if (::getsockname(listener, reinterpret_cast<sockaddr *>(&address), &address_length) != 0
-            || address.sin_addr.s_addr != htonl(INADDR_LOOPBACK)) {
-        ::close(listener);
+    TcpStream remoteClient;
+    if (remoteClient.connect("192.0.2.1", kPort) == 0) {
+        std::fprintf(stderr, "TcpStream unexpectedly accepted a non-loopback destination\n");
         return 3;
     }
 
-    bool server_ok = false;
-    std::thread server([&]() {
-        int peer = ::accept(listener, nullptr, nullptr);
-        if (peer < 0) return;
-        uint32_t flags = UINT32_MAX;
-        const uint32_t ack = 0x47444631; // "GDF1": test acknowledgement, not a GLES opcode.
-        server_ok = recv_all(peer, &flags, sizeof(flags)) && flags == 0
-                && send_all(peer, &ack, sizeof(ack));
-        ::close(peer);
-    });
-
-    int client = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (client < 0) {
-        server.join();
-        ::close(listener);
+    TcpStream client;
+    if (client.connect("127.0.0.1", kPort) < 0) {
+        std::fprintf(stderr, "AOSP TcpStream could not connect to the loopback listener\n");
         return 4;
     }
-    if (::connect(client, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0) {
-        ::close(client);
-        server.join();
-        ::close(listener);
+
+    // Accept after connect: the kernel queues the local connection, avoiding a
+    // test-only thread and exercising the actual AOSP TcpStream implementation.
+    TcpStream *peer = listener.accept();
+    if (!peer) {
+        std::fprintf(stderr, "AOSP TcpStream could not accept the loopback client\n");
         return 5;
     }
 
-    const uint32_t client_flags = 0;
-    uint32_t ack = 0;
-    bool client_ok = send_all(client, &client_flags, sizeof(client_flags))
-            && recv_all(client, &ack, sizeof(ack)) && ack == 0x47444631;
-    ::close(client);
-    server.join();
-    ::close(listener);
-
-    if (!server_ok || !client_ok) {
-        std::fprintf(stderr, "Goldfish four-byte clientFlags handshake failed\n");
+    unsigned int *flags = static_cast<unsigned int *>(client.allocBuffer(sizeof(unsigned int)));
+    if (!flags) {
+        delete peer;
+        std::fprintf(stderr, "Client could not allocate the four-byte flags preamble\n");
         return 6;
     }
-    std::puts("Goldfish loopback transport smoke: four-byte zero clientFlags handshake passed");
+    *flags = 0;
+    if (client.commitBuffer(sizeof(unsigned int)) < 0) {
+        delete peer;
+        std::fprintf(stderr, "Client could not send the four-byte flags preamble\n");
+        return 7;
+    }
+
+    unsigned int receivedFlags = 0xffffffffU;
+    if (!peer->readFully(&receivedFlags, sizeof(receivedFlags)) || receivedFlags != 0) {
+        delete peer;
+        std::fprintf(stderr, "Server did not receive the expected zero clientFlags field\n");
+        return 8;
+    }
+
+    uint32_t *reply = static_cast<uint32_t *>(peer->allocBuffer(sizeof(uint32_t)));
+    if (!reply) {
+        delete peer;
+        std::fprintf(stderr, "Server could not allocate its smoke-test acknowledgement\n");
+        return 9;
+    }
+    *reply = kExpectedAck;
+    if (peer->commitBuffer(sizeof(uint32_t)) < 0) {
+        delete peer;
+        std::fprintf(stderr, "Server could not send the smoke-test acknowledgement\n");
+        return 10;
+    }
+
+    uint32_t acknowledgement = 0;
+    const bool clientReceived = client.readFully(&acknowledgement, sizeof(acknowledgement))
+            && acknowledgement == kExpectedAck;
+    delete peer;
+    if (!clientReceived) {
+        std::fprintf(stderr, "Client did not receive the expected test acknowledgement\n");
+        return 11;
+    }
+
+    std::puts("AOSP TcpStream loopback smoke: four-byte zero clientFlags exchange passed");
+    std::puts("Non-loopback listener and client requests were rejected");
     return 0;
 }
