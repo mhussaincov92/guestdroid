@@ -20,7 +20,7 @@ gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp"
 checks = {
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
     "GLES 1 encoder checks full-width VBO offsets": "pointerToProtocolOffset" in gles1_encoder and "UINT32_MAX" in gles1_encoder,
-    "GLES 1 encoder no longer truncates VBO pointers": "(GLuint)state->data" not in gles1_encoder and "(GLuint) state->data" not in gles1_encoder,
+    "GLES 1 encoder no longer truncates VBO or index pointers": "(GLuint)state->data" not in gles1_encoder and "(GLuint) state->data" not in gles1_encoder and "(GLuint)indices" not in gles1_encoder,
     "GLES 2 encoder checks 32-bit index-buffer offsets": "indexOffset > static_cast<uintptr_t>(UINT32_MAX)" in gles2_encoder and "static_cast<GLuint>(indexOffset)" in gles2_encoder,
     "GLES 2 encoder no longer truncates element pointers": "(GLuint)indices" not in gles2_encoder,
     "guest selects TCP transport": "#define USE_QEMU_PIPE 0" in client,
