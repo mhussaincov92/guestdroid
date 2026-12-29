@@ -17,6 +17,7 @@ emugen_main = (root / "tools/emulator/opengl/host/tools/emugen/main.cpp").read_t
 gles1_encoder = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp").read_text()
 gles1_header = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.h").read_text()
 gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp").read_text()
+gles2_header = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.h").read_text()
 
 checks = {
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
@@ -24,8 +25,11 @@ checks = {
     "GLES 1 invalid offsets cancel the draw": "bool sendVertexData(unsigned first, unsigned count);" in gles1_header and gles1_encoder.count("if (!ctx->sendVertexData(") == 3,
     "GLES 1 checks its index-buffer offset": "pointerToProtocolOffset(indices, 0, &indexOffset)" in gles1_encoder,
     "GLES 1 encoder no longer truncates VBO or index pointers": "(GLuint)state->data" not in gles1_encoder and "(GLuint) state->data" not in gles1_encoder and "(GLuint)indices" not in gles1_encoder,
-    "GLES 2 encoder checks 32-bit index-buffer offsets": "indexOffset > static_cast<uintptr_t>(UINT32_MAX)" in gles2_encoder and "static_cast<GLuint>(indexOffset)" in gles2_encoder,
-    "GLES 2 encoder no longer truncates element pointers": "(GLuint)indices" not in gles2_encoder,
+    "GLES 2 encoder checks 32-bit VBO and index offsets": "pointerToProtocolOffsetGles2" in gles2_encoder and "UINT32_MAX" in gles2_encoder,
+    "GLES 2 invalid offsets cancel the draw": "bool sendVertexAttributes(GLint first, GLsizei count);" in gles2_header and gles2_encoder.count("if (!ctx->sendVertexAttributes(") == 3,
+    "GLES 2 encoder no longer truncates VBO or index pointers": "(GLuint) state->data" not in gles2_encoder and "(GLuint)indices" not in gles2_encoder,
+    "GLES 2 forwards the index type with its validated offset": "glDrawElementsOffset(ctx, mode, count, type, indexOffset)" in gles2_encoder,
+    "GLES 2 shader strings use matching array deletion": "delete[] str;" in gles2_encoder,
     "guest selects TCP transport": "#define USE_QEMU_PIPE 0" in client,
     "guest connects only to IPv4 loopback": client.count('connect("127.0.0.1", STREAM_PORT_NUM)') == 2,
     "guest sends a 32-bit zero clientFlags preamble": "allocBuffer(sizeof(unsigned int))" in client and "*pClientFlags = 0;" in client,
