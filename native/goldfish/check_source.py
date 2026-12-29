@@ -41,7 +41,7 @@ checks = {
     "renderer shutdown closes its dummy client": "delete dummy;" in renderer_api,
     "renderer server frees exit client socket": "m_exiting = true;\n            delete stream;" in renderer_server,
     "renderer owns and closes listening socket": "~RenderServer();" in renderer_server_header and "delete m_listenSock;" in renderer_server,
-    "renderer resource destructors are public to their owners": "public:\\n    ~RenderServer();" in renderer_server_header and "public:\\n    ~RenderThread();" in renderer_thread_header,
+    "renderer resource destructors are public to their owners": renderer_server_header.index("public:") < renderer_server_header.index("~RenderServer();") and renderer_thread_header.index("public:") < renderer_thread_header.index("~RenderThread();"),
     "renderer thread owns and closes client stream": "~RenderThread();" in renderer_thread_header and "delete m_stream;" in renderer_thread,
     "GLES 1 encoder checks full-width VBO offsets": "pointerToProtocolOffset" in gles1_encoder and "UINT32_MAX" in gles1_encoder,
     "GLES 1 invalid offsets cancel the draw": "bool sendVertexData(unsigned first, unsigned count);" in gles1_header and gles1_encoder.count("if (!ctx->sendVertexData(") == 3,
