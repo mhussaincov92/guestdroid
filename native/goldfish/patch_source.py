@@ -497,6 +497,23 @@ RenderThread::~RenderThread()
     thread_cpp.write_text(source, encoding="utf-8")
 
 
+def patch_renderer_require_gles2(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    marker = """    if (!fb->m_caps.has_eglimage_texture_2d) {
+        ERR("Failed: Missing egl_image related extension(s)\\n");"""
+    replacement = """    if (!fb->m_caps.hasGL2) {
+        ERR("Failed: GLES 2 host context is unavailable\\n");
+        delete fb;
+        return false;
+    }
+
+    if (!fb->m_caps.has_eglimage_texture_2d) {
+        ERR("Failed: Missing egl_image related extension(s)\\n");"""
+    text = replace_once(text, marker, replacement,
+                        "require a host GLES 2 context for Android 7 rendering")
+    path.write_text(text, encoding="utf-8")
+
+
 def patch_renderer_crop(framebuffer_h: Path, framebuffer_cpp: Path,
                         colorbuffer_h: Path, colorbuffer_cpp: Path,
                         render_api_h: Path, render_api_cpp: Path) -> None:
@@ -947,6 +964,7 @@ def main() -> None:
         renderer / "RenderThread.cpp",
         renderer / "RenderThread.h",
     )
+    patch_renderer_require_gles2(renderer / "FrameBuffer.cpp")
     patch_renderer_crop(
         renderer / "FrameBuffer.h",
         renderer / "FrameBuffer.cpp",
