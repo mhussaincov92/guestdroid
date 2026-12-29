@@ -14,9 +14,15 @@ shared_h = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGroup
 shared_cpp = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGroup.cpp").read_text()
 
 emugen_main = (root / "tools/emulator/opengl/host/tools/emugen/main.cpp").read_text()
+gles1_encoder = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp").read_text()
+gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp").read_text()
 
 checks = {
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
+    "GLES 1 encoder checks full-width VBO offsets": "pointerToProtocolOffset" in gles1_encoder and "UINT32_MAX" in gles1_encoder,
+    "GLES 1 encoder no longer truncates VBO pointers": "(GLuint)state->data" not in gles1_encoder and "(GLuint) state->data" not in gles1_encoder,
+    "GLES 2 encoder checks 32-bit index-buffer offsets": "indexOffset > static_cast<uintptr_t>(UINT32_MAX)" in gles2_encoder and "static_cast<GLuint>(indexOffset)" in gles2_encoder,
+    "GLES 2 encoder no longer truncates element pointers": "(GLuint)indices" not in gles2_encoder,
     "guest selects TCP transport": "#define USE_QEMU_PIPE 0" in client,
     "guest connects only to IPv4 loopback": client.count('connect("127.0.0.1", STREAM_PORT_NUM)') == 2,
     "guest sends a 32-bit zero clientFlags preamble": "allocBuffer(sizeof(unsigned int))" in client and "*pClientFlags = 0;" in client,
