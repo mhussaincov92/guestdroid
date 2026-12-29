@@ -89,6 +89,7 @@ for file in \
 done
 
 compile android-native-subwindow "$android_adapter"
+compile goldfish-renderer-bridge "$root/native/goldfish/android/GoldfishRendererBridge.cpp"
 compile os-dyn-library "$osutils/osDynLibrary.cpp"
 compile os-thread "$osutils/osThreadUnix.cpp"
 
