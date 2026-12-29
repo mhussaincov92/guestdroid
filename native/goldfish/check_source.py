@@ -13,7 +13,10 @@ thread_cpp = (root / "tools/emulator/opengl/system/OpenglSystemCommon/ThreadInfo
 shared_h = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGroup.h").read_text()
 shared_cpp = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGroup.cpp").read_text()
 
+emugen_main = (root / "tools/emulator/opengl/host/tools/emugen/main.cpp").read_text()
+
 checks = {
+    "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
     "guest selects TCP transport": "#define USE_QEMU_PIPE 0" in client,
     "guest connects only to IPv4 loopback": client.count('connect("127.0.0.1", STREAM_PORT_NUM)') == 2,
     "guest sends a 32-bit zero clientFlags preamble": "allocBuffer(sizeof(unsigned int))" in client and "*pClientFlags = 0;" in client,
