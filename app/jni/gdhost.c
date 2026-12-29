@@ -20,6 +20,7 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <aaudio/AAudio.h>
+#include "../../native/goldfish/android/GoldfishRendererBridge.h"
 
 #define TAG "GuestDroidHost"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -40,6 +41,11 @@ static uint8_t *fb;
 static uint32_t fb_w, fb_h, fb_stride, fb_size, fb_front;
 static int32_t transform; /* ANATIVEWINDOW_TRANSFORM_*: the guest display's rotation undone */
 static uint32_t crop_x, crop_y, crop_w, crop_h; /* the part of the panel shown (0 wide: all) */
+static int goldfish_requested;
+static int goldfish_server_ready;
+static int goldfish_surface_active;
+static int goldfish_width, goldfish_height, goldfish_rotation;
+
 
 /*
  * Five-second rolling measurements of the software display path. These timings separate
@@ -92,7 +98,17 @@ static void report_display_perf(uint64_t now_ns) {
 	perf_lock_failures = 0;
 }
 
+static void attach_goldfish_surface_locked(void) {
+	if (!goldfish_requested || !goldfish_server_ready || !window || goldfish_surface_active) return;
+	if (guestdroid_goldfish_attach(window, goldfish_width, goldfish_height, goldfish_rotation)) {
+		goldfish_surface_active = 1;
+		window_configured = 1;
+		LOGI("Goldfish renderer now owns the guest display SurfaceView");
+	}
+}
+
 static void draw_locked(void) {
+	if (goldfish_surface_active) return;
 	if (!window || !fb) return;
 	uint32_t cx = crop_x, cy = crop_y, cw = crop_w, ch = crop_h;
 	if (!cw || !ch || cx + cw > fb_w || cy + ch > fb_h) { cx = 0; cy = 0; cw = fb_w; ch = fb_h; }
@@ -203,9 +219,14 @@ Java_io_github_aaron_1gh_guestdroid_Native_startDisplay(JNIEnv *env, jclass c, j
 JNIEXPORT void JNICALL
 Java_io_github_aaron_1gh_guestdroid_Native_setSurface(JNIEnv *env, jclass c, jobject surface) {
 	pthread_mutex_lock(&lock);
+	if (goldfish_surface_active) {
+		guestdroid_goldfish_detach();
+		goldfish_surface_active = 0;
+	}
 	if (window) ANativeWindow_release(window);
 	window = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
 	window_configured = 0;
+	attach_goldfish_surface_locked();
 	draw_locked();
 	pthread_mutex_unlock(&lock);
 }
@@ -231,9 +252,73 @@ Java_io_github_aaron_1gh_guestdroid_Native_setRotation(JNIEnv *env, jclass c, ji
 	                              ANATIVEWINDOW_TRANSFORM_ROTATE_90 };
 	pthread_mutex_lock(&lock);
 	transform = t[rotation & 3];
+	goldfish_rotation = rotation & 3;
+	if (goldfish_surface_active) guestdroid_goldfish_set_rotation(goldfish_rotation);
 	window_configured = 0;
 	draw_locked();
 	pthread_mutex_unlock(&lock);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_io_github_aaron_1gh_guestdroid_Native_configureGoldfishRenderer(
+		JNIEnv *env, jclass c, jboolean enabled, jint width, jint height) {
+	pthread_mutex_lock(&lock);
+
+	if (!enabled) {
+		goldfish_requested = 0;
+		if (goldfish_surface_active) {
+			guestdroid_goldfish_detach();
+			goldfish_surface_active = 0;
+		}
+		if (goldfish_server_ready) guestdroid_goldfish_stop();
+		goldfish_server_ready = 0;
+		goldfish_width = 0;
+		goldfish_height = 0;
+		window_configured = 0;
+		draw_locked();
+		pthread_mutex_unlock(&lock);
+		return JNI_TRUE;
+	}
+
+	if (!window || width <= 0 || height <= 0) {
+		LOGI("Goldfish renderer not enabled: a live SurfaceView and valid guest size are required");
+		pthread_mutex_unlock(&lock);
+		return JNI_FALSE;
+	}
+
+	if (goldfish_surface_active) {
+		guestdroid_goldfish_detach();
+		goldfish_surface_active = 0;
+	}
+	if (goldfish_server_ready) {
+		guestdroid_goldfish_stop();
+		goldfish_server_ready = 0;
+	}
+
+	goldfish_requested = 1;
+	goldfish_width = width;
+	goldfish_height = height;
+	if (!guestdroid_goldfish_prepare(goldfish_width, goldfish_height)) {
+		goldfish_requested = 0;
+		goldfish_width = 0;
+		goldfish_height = 0;
+		pthread_mutex_unlock(&lock);
+		return JNI_FALSE;
+	}
+	goldfish_server_ready = 1;
+	attach_goldfish_surface_locked();
+	if (!goldfish_surface_active) {
+		guestdroid_goldfish_stop();
+		goldfish_server_ready = 0;
+		goldfish_requested = 0;
+		goldfish_width = 0;
+		goldfish_height = 0;
+		pthread_mutex_unlock(&lock);
+		return JNI_FALSE;
+	}
+
+	pthread_mutex_unlock(&lock);
+	return JNI_TRUE;
 }
 
 JNIEXPORT jintArray JNICALL
