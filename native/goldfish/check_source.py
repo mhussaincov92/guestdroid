@@ -15,6 +15,13 @@ shared_cpp = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGro
 
 emugen_main = (root / "tools/emulator/opengl/host/tools/emugen/main.cpp").read_text()
 host_connection = (root / "tools/emulator/opengl/system/OpenglSystemCommon/HostConnection.cpp").read_text()
+platform_types = (root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h").read_text()
+renderer_thread_info = (root / "tools/emulator/opengl/host/libs/libOpenglRender/ThreadInfo.cpp").read_text()
+renderer_api = (root / "tools/emulator/opengl/host/libs/libOpenglRender/render_api.cpp").read_text()
+renderer_server = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp").read_text()
+renderer_server_header = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.h").read_text()
+renderer_thread = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.cpp").read_text()
+renderer_thread_header = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.h").read_text()
 gles1_encoder = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp").read_text()
 gles1_header = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.h").read_text()
 gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp").read_text()
@@ -23,6 +30,14 @@ gles2_header = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.h").r
 checks = {
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
     "guest connection avoids Android-only gettid diagnostics": "gettid()" not in host_connection,
+    "host renderer uses Android ANativeWindow platform types": "#if defined(__ANDROID__)" in platform_types and "ANativeWindow* FBNativeWindowType" in platform_types,
+    "host renderer thread state uses C++ TLS": "static thread_local RenderThreadInfo" in renderer_thread_info and "cutils/threads.h" not in renderer_thread_info,
+    "renderer shutdown connection uses loopback": 'stream->connect("127.0.0.1", s_renderPort)' in renderer_api and 'stream->connect("localhost", s_renderPort)' not in renderer_api,
+    "renderer start failures release framebuffer": "FrameBuffer::finalize();" in renderer_api and "if (!s_renderThread->start())" in renderer_api,
+    "renderer shutdown closes its dummy client": "delete dummy;" in renderer_api,
+    "renderer server frees exit client socket": "m_exiting = true;\n            delete stream;" in renderer_server,
+    "renderer owns and closes listening socket": "~RenderServer();" in renderer_server_header and "delete m_listenSock;" in renderer_server,
+    "renderer thread owns and closes client stream": "~RenderThread();" in renderer_thread_header and "delete m_stream;" in renderer_thread,
     "GLES 1 encoder checks full-width VBO offsets": "pointerToProtocolOffset" in gles1_encoder and "UINT32_MAX" in gles1_encoder,
     "GLES 1 invalid offsets cancel the draw": "bool sendVertexData(unsigned first, unsigned count);" in gles1_header and gles1_encoder.count("if (!ctx->sendVertexData(") == 3,
     "GLES 1 checks its index-buffer offset": "pointerToProtocolOffset(indices, 0, &indexOffset)" in gles1_encoder,
