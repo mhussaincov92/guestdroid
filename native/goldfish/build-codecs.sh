@@ -192,5 +192,12 @@ for library in \
     echo "Built arm64 host decoder archive: $(basename "$library")"
 done
 
+runtime="$ndk/toolchains/llvm/prebuilt/$host/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+[ -s "$runtime" ] || { echo "NDK shared C++ runtime missing: $runtime" >&2; exit 1; }
+cp "$runtime" "$guest_lib/libc++_shared.so"
+header=$("$readelf" -h "$guest_lib/libc++_shared.so")
+echo "$header" | grep -q "Class:.*ELF64"
+echo "$header" | grep -q "Machine:.*AArch64"
+echo "Packaged ARM64 NDK C++ runtime for the Android 7 guest libraries."
 echo "Matched Goldfish GLES 1, GLES 2 and render-control codecs built from AOSP $revision."
 echo "The Android ANativeWindow host server is not built by this step; guest software rendering remains active."
