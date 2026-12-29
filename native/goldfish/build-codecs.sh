@@ -91,7 +91,7 @@ compile_guest() {
     # Intentional word splitting: includes contains only paths generated above.
     # shellcheck disable=SC2086
     "$guest_cxx" -std=c++11 -O2 -fPIC -DHAVE_ANDROID_OS=0 \
-        -Wno-unused-parameter -Wno-unused-function $includes -c "$input" -o "$output"
+        -include "$compat/cutils/log.h" -Wno-unused-parameter -Wno-unused-function $includes -c "$input" -o "$output"
 }
 compile_host() {
     output="$1"
@@ -99,7 +99,7 @@ compile_host() {
     includes="$3"
     # shellcheck disable=SC2086
     "$host_cxx" -std=c++11 -O2 -fPIC -DHAVE_ANDROID_OS=0 \
-        -Wno-unused-parameter -Wno-unused-function $includes -c "$input" -o "$output"
+        -include "$compat/cutils/log.h" -Wno-unused-parameter -Wno-unused-function $includes -c "$input" -o "$output"
 }
 
 # Guest shared codec common library. The pinned GLSharedGroup code is patched from
