@@ -392,6 +392,82 @@ typedef ANativeWindow* FBNativeWindowType;
     path.write_text(text, encoding="utf-8")
 
 
+def patch_renderer_api(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    text = replace_once(text, 'stream->connect("localhost", s_renderPort)',
+                        'stream->connect("127.0.0.1", s_renderPort)',
+                        "make renderer shutdown connection use numeric loopback")
+    text = replace_once(text, """    s_renderThread->start();""",
+                        """    if (!s_renderThread->start()) {
+        delete s_renderThread;
+        s_renderThread = NULL;
+        FrameBuffer::finalize();
+        return false;
+    }""",
+                        "handle renderer server thread startup failure")
+    text = replace_once(text, """    if (!s_renderThread) {
+        return false;
+    }
+
+    if (!s_renderThread->start()) {""",
+                        """    if (!s_renderThread) {
+        FrameBuffer::finalize();
+        return false;
+    }
+
+    if (!s_renderThread->start()) {""",
+                        "finalize framebuffer if listener creation fails")
+    text = replace_once(text, """    else if (s_renderThread) {
+
+        //
+        // wait for the thread to exit
+        //
+        int status;
+        ret = s_renderThread->wait(&status);
+
+        delete s_renderThread;
+        s_renderThread = NULL;
+    }
+
+    return ret;""",
+                        """    else if (s_renderThread) {
+
+        //
+        // wait for the thread to exit
+        //
+        int status;
+        ret = s_renderThread->wait(&status);
+
+        delete s_renderThread;
+        s_renderThread = NULL;
+    }
+
+    delete dummy;
+    return ret;""",
+                        "release renderer shutdown connection")
+    text = replace_once(text, """    unsigned int *pClientFlags =
+                (unsigned int *)stream->allocBuffer(sizeof(unsigned int));
+    *pClientFlags = clientFlags;
+    stream->commitBuffer(sizeof(unsigned int));
+
+    return stream;""",
+                        """    unsigned int *pClientFlags =
+                (unsigned int *)stream->allocBuffer(sizeof(unsigned int));
+    if (!pClientFlags) {
+        delete stream;
+        return NULL;
+    }
+    *pClientFlags = clientFlags;
+    if (stream->commitBuffer(sizeof(unsigned int)) < 0) {
+        delete stream;
+        return NULL;
+    }
+
+    return stream;""",
+                        "check renderer shutdown flags allocation and write")
+    path.write_text(text, encoding="utf-8")
+
+
 def patch_renderer_thread_info(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     prefix = '#include "ThreadInfo.h"\n'
@@ -550,6 +626,7 @@ def main() -> None:
     patch_server(root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp")
     patch_renderer_platform_types(root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
     patch_renderer_thread_info(root / "tools/emulator/opengl/host/libs/libOpenglRender/ThreadInfo.cpp")
+    patch_renderer_api(root / "tools/emulator/opengl/host/libs/libOpenglRender/render_api.cpp")
     patch_tcp_stream(common / "TcpStream.cpp")
     patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
     patch_shared_group(common / "GLSharedGroup.h", common / "GLSharedGroup.cpp")
