@@ -15,9 +15,7 @@ def patch_client(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     text = replace_once(text, "#define  USE_QEMU_PIPE  1", "#define USE_QEMU_PIPE 0",
                         "select the TCP transport")
-    text = replace_once(text, '#include "QemuPipeStream.h"\n', "",
-                        "remove the unused QEMU pipe dependency")
-
+    # Keep QemuPipeStream.h included: the constant-false legacy branch still needs its type at compile time.\n
     address_count = text.count('stream->connect("10.0.2.2", STREAM_PORT_NUM)')
     if address_count != 2:
         raise SystemExit(f"guest endpoint: expected two AOSP occurrences, found {address_count}")
