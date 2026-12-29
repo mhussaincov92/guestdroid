@@ -41,6 +41,57 @@ static uint32_t fb_w, fb_h, fb_stride, fb_size, fb_front;
 static int32_t transform; /* ANATIVEWINDOW_TRANSFORM_*: the guest display's rotation undone */
 static uint32_t crop_x, crop_y, crop_w, crop_h; /* the part of the panel shown (0 wide: all) */
 
+/*
+ * Five-second rolling measurements of the software display path. These timings separate
+ * waiting for an Android window buffer, copying pixels, and posting the buffer. They do not
+ * measure the guest's own GLES renderer; they measure GuestDroid's host-side framebuffer path.
+ */
+static uint64_t perf_window_start_ns;
+static uint64_t perf_frames;
+static uint64_t perf_bytes;
+static uint64_t perf_lock_ns;
+static uint64_t perf_copy_ns;
+static uint64_t perf_post_ns;
+static uint64_t perf_lock_failures;
+
+static uint64_t monotonic_ns(void) {
+	struct timespec ts;
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+	return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static void report_display_perf(uint64_t now_ns) {
+	if (!now_ns) return;
+	if (!perf_window_start_ns) {
+		perf_window_start_ns = now_ns;
+		return;
+	}
+	uint64_t elapsed = now_ns - perf_window_start_ns;
+	if (elapsed < 5000000000ULL) return;
+	if (perf_frames) {
+		double seconds = (double)elapsed / 1000000000.0;
+		double fps = (double)perf_frames / seconds;
+		double mib_per_second = (double)perf_bytes / (1024.0 * 1024.0) / seconds;
+		double divisor = (double)perf_frames * 1000000.0;
+		LOGI("display perf: %.1f posted frames/s, %.2f MiB/s copied, "
+		     "average window-lock %.2f ms, copy %.2f ms, post %.2f ms, "
+		     "%llu lock failures (%ux%u)",
+		     fps, mib_per_second, (double)perf_lock_ns / divisor,
+		     (double)perf_copy_ns / divisor, (double)perf_post_ns / divisor,
+		     (unsigned long long)perf_lock_failures, fb_w, fb_h);
+	} else {
+		LOGI("display perf: no frames posted in the last %.1f seconds; %llu window-lock failures",
+		     (double)elapsed / 1000000000.0, (unsigned long long)perf_lock_failures);
+	}
+	perf_window_start_ns = now_ns;
+	perf_frames = 0;
+	perf_bytes = 0;
+	perf_lock_ns = 0;
+	perf_copy_ns = 0;
+	perf_post_ns = 0;
+	perf_lock_failures = 0;
+}
+
 static void draw_locked(void) {
 	if (!window || !fb) return;
 	uint32_t cx = crop_x, cy = crop_y, cw = crop_w, ch = crop_h;
@@ -50,14 +101,37 @@ static void draw_locked(void) {
 		ANativeWindow_setBuffersTransform(window, transform);
 		window_configured = 1;
 	}
+	uint64_t draw_start_ns = monotonic_ns();
 	ANativeWindow_Buffer buf;
-	if (ANativeWindow_lock(window, &buf, NULL) < 0) return;
+	if (ANativeWindow_lock(window, &buf, NULL) < 0) {
+		perf_lock_failures++;
+		report_display_perf(monotonic_ns());
+		return;
+	}
+	uint64_t locked_ns = monotonic_ns();
 	const uint8_t *src = fb + (size_t)fb_front * fb_stride + (size_t)cy * fb_stride + (size_t)cx * 4;
 	uint32_t rows = (uint32_t)buf.height < ch ? (uint32_t)buf.height : ch;
 	uint32_t cols = (uint32_t)buf.width < cw ? (uint32_t)buf.width : cw;
-	for (uint32_t y = 0; y < rows; y++)
-		memcpy((uint8_t *)buf.bits + (size_t)y * buf.stride * 4, src + (size_t)y * fb_stride, (size_t)cols * 4);
+	/*
+	 * The normal full-frame case has matching row strides. One contiguous copy avoids
+	 * thousands of small memcpy calls. Cropped or padded buffers retain the safe row path.
+	 */
+	if ((uint32_t)buf.stride == cols && fb_stride == (size_t)cols * 4) {
+		memcpy(buf.bits, src, (size_t)rows * cols * 4);
+	} else {
+		for (uint32_t y = 0; y < rows; y++)
+			memcpy((uint8_t *)buf.bits + (size_t)y * buf.stride * 4,
+			       src + (size_t)y * fb_stride, (size_t)cols * 4);
+	}
+	uint64_t copied_ns = monotonic_ns();
 	ANativeWindow_unlockAndPost(window);
+	uint64_t posted_ns = monotonic_ns();
+	perf_frames++;
+	perf_bytes += (uint64_t)rows * cols * 4;
+	perf_lock_ns += locked_ns - draw_start_ns;
+	perf_copy_ns += copied_ns - locked_ns;
+	perf_post_ns += posted_ns - copied_ns;
+	report_display_perf(posted_ns);
 }
 
 static int recv_msg(int s, struct ctl_msg *m, int *fd) {
