@@ -576,8 +576,8 @@ def patch_renderer_crop(framebuffer_h: Path, framebuffer_cpp: Path,
                      "    bool post(int x = 0, int y = 0, int width = 0, int height = 0);",
                      "accept source crop in ColorBuffer post")
     h = replace_once(h, "    void drawTexQuad();",
-                     "    void drawTexQuad(int x, int y, int width, int height);",
-                     "draw textured quad from cropped source coordinates")
+                     "    void drawTexQuad(int x = 0, int y = 0, int width = 0, int height = 0);",
+                     "draw textured quad from cropped source coordinates with full-frame defaults")
     colorbuffer_h.write_text(h, encoding="utf-8")
 
     source = colorbuffer_cpp.read_text(encoding="utf-8")
@@ -628,6 +628,18 @@ def patch_renderer_crop(framebuffer_h: Path, framebuffer_cpp: Path,
                            1.0f, 0.0f };""",
         """void ColorBuffer::drawTexQuad(int x, int y, int width, int height)
 {
+    if (x < 0 || y < 0 || x >= static_cast<int>(m_width)
+            || y >= static_cast<int>(m_height)) {
+        x = 0;
+        y = 0;
+        width = static_cast<int>(m_width);
+        height = static_cast<int>(m_height);
+    }
+    if (width <= 0 || width > static_cast<int>(m_width) - x)
+        width = static_cast<int>(m_width) - x;
+    if (height <= 0 || height > static_cast<int>(m_height) - y)
+        height = static_cast<int>(m_height) - y;
+
     GLfloat verts[] = { -1.0f, -1.0f, 0.0f,
                          -1.0f, +1.0f, 0.0f,
                          +1.0f, -1.0f, 0.0f,
