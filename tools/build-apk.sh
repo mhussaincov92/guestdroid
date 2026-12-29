@@ -21,12 +21,15 @@ goldfish_guest="$root/build/goldfish/guest-libs"
 if [ ! -s "$goldfish_host" ] || [ ! -s "$goldfish_guest/libGLESv1_enc.so" ] \
         || [ ! -s "$goldfish_guest/libGLESv2_enc.so" ] \
         || [ ! -s "$goldfish_guest/lib_renderControl_enc.so" ] \
-        || [ ! -s "$goldfish_guest/libOpenglSystemCommon.so" ]; then
+        || [ ! -s "$goldfish_guest/libOpenglSystemCommon.so" ] \
+        || [ ! -s "$goldfish_guest/libc++_shared.so" ] \
+        || [ ! -s "$root/build/goldfish/host-renderer/libc++_shared.so" ]; then
     sh "$root/tests/run-goldfish-transport-tests.sh"
     sh "$root/native/goldfish/build-host-renderer.sh"
 fi
 test -s "$goldfish_host"
 cp "$goldfish_host" "$out/lib/arm64-v8a/libguestdroid_goldfish_host.so"
+cp "$root/build/goldfish/host-renderer/libc++_shared.so" "$out/lib/arm64-v8a/libc++_shared.so"
 
 if [ "${GUESTDROID_BUILD_VIRGL:-1}" = "1" ]; then
     "$root/native/virgl/build.sh"
@@ -45,6 +48,7 @@ cp "$root/tools/gd-run.sh" "$root/tools/prepare-rootfs.sh" "$root/tools/vintf-ke
 cp "$goldfish_guest/libGLESv1_enc.so" "$goldfish_guest/libGLESv2_enc.so" \
     "$goldfish_guest/lib_renderControl_enc.so" "$goldfish_guest/libOpenglSystemCommon.so" \
     "$out/assets/guest/lib/"
+cp "$goldfish_guest/libc++_shared.so" "$out/assets/guest/lib/"
 
 "$bt/aapt2" compile --dir "$root/app/res" -o "$out/res.zip"
 "$bt/aapt2" link -o "$out/base.apk" --manifest "$root/app/AndroidManifest.xml" -I "$plat/android.jar" \
