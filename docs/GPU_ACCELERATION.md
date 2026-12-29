@@ -158,3 +158,13 @@ CI currently validates source patching and the transport handshake. The complete
 - Keep server startup opt-in until the guest-side client is operational; stop it when not needed to avoid unnecessary background CPU and memory use.
 - Make the host renderer optional and fail closed to the existing software framebuffer.
 - Keep the display-resolution setting available even when the GPU backend is unavailable.
+
+## Matched Goldfish codec build (29 December 2026)
+
+The first matched-codec build has now been added to the feature branch. It pins both ends to AOSP `platform/development` commit `5cba0d859ea71756ff944e21816ecfe7083fb9bb`. The source pair uses the same zero-valued 32-bit `clientFlags` preamble, then generates the GLES 1, GLES 2 and render-control guest encoders and host decoders from the matching protocol definitions.
+
+The NDK build adapts the old source away from private Android platform interfaces: its TCP stream now uses public POSIX sockets and refuses non-loopback bindings/destinations; guest thread state uses C++ thread-local storage; and the shared GL metadata uses STL containers instead of `libutils` classes. The transport smoke test compiles and runs the actual patched AOSP `TcpStream.cpp`, not a separately reimplemented socket protocol.
+
+Expected build outputs are the four API 24 ARM64 guest libraries under `build/goldfish/guest-libs` and three API 31 ARM64 host decoder archives under `build/goldfish/host-decoders`. These are build products only; they are not installed into the Android 7 guest, not included in the app as a live renderer, and not used to change the current `qemu.gles=0` setting.
+
+**Remaining blocker:** the AOSP host decoder archives are not yet a running renderer. GuestDroid still needs the RenderServer/RenderThread/FrameBuffer core linked with these decoders, a Bionic-safe in-process server lifecycle, and an `ANativeWindow` adapter for the existing `GuestView` Surface. Only after a real Android 7 guest GLES context sends commands and a drawn frame appears on the Moto G55 should the feature be presented as hardware acceleration.
