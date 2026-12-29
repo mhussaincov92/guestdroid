@@ -27,6 +27,18 @@ def patch_client(path: Path) -> None:
         'LOGD("HostConnection::get() New Host Connection established %p\\n", con);',
         "remove Android-only gettid from diagnostic logging",
     )
+    text = replace_once(
+        text,
+        'DBG("HostConnection::glEncoder new encoder %p, tid %d", m_glEnc, gettid());',
+        'DBG("HostConnection::glEncoder new encoder %p", m_glEnc);',
+        "remove Android-only gettid from GLES 1 diagnostic logging",
+    )
+    text = replace_once(
+        text,
+        'DBG("HostConnection::gl2Encoder new encoder %p, tid %d", m_gl2Enc, gettid());',
+        'DBG("HostConnection::gl2Encoder new encoder %p", m_gl2Enc);',
+        "remove Android-only gettid from GLES 2 diagnostic logging",
+    )
     text = replace_once(text, "#define  USE_QEMU_PIPE  1", "#define USE_QEMU_PIPE 0",
                         "select the TCP transport")
     # Keep QemuPipeStream.h included: the constant-false legacy branch still needs its type at compile time.\n
