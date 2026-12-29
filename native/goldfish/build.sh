@@ -26,13 +26,7 @@ git -C "$source" checkout --quiet --detach "$revision"
 
 git -C "$source" reset --hard "$revision"
 git -C "$source" clean -fd
-git -C "$source" apply --check \
-    "$root/native/goldfish/patches/0001-guest-loopback-client.patch" \
-    "$root/native/goldfish/patches/0002-host-loopback-listener.patch"
-git -C "$source" apply \
-    "$root/native/goldfish/patches/0001-guest-loopback-client.patch" \
-    "$root/native/goldfish/patches/0002-host-loopback-listener.patch"
-
+python3 "$root/native/goldfish/patch_source.py" "$source"
 python3 "$root/native/goldfish/check_source.py" "$source"
 
 cxx=${CXX:-c++}
