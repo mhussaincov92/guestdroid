@@ -234,7 +234,7 @@ public class GuestService extends Service {
         if (goldfishRequested && !goldfishPrepared) {
             Native.configureGoldfishRenderer(false, 0, 0);
             GoldfishRenderer.setStatus(this,
-                    "Goldfish graphics unavailable on this device or display. Software rendering selected.");
+                    getString(R.string.display_goldfish_unavailable));
         }
         InputBridge.start(this, home); // bound in the guest as /dev/gdinput
         HostState hs = new HostState(this, root);
@@ -263,10 +263,10 @@ public class GuestService extends Service {
             Native.configureGoldfishRenderer(false, 0, 0);
             goldfishPrepared = false;
             GoldfishRenderer.setStatus(this,
-                    "This guest image is not a supported Android 7/7.1 64-bit image. Software rendering selected.");
+                    getString(R.string.display_goldfish_unsupported_guest));
         } else if (goldfishPrepared) {
             GoldfishRenderer.setStatus(this,
-                    "Experimental Goldfish rendering enabled for this guest session.");
+                    getString(R.string.display_goldfish_ready));
         }
 
         ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", new File(home, "gd-run.sh").getPath(),
