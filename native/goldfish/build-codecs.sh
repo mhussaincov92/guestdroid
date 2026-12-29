@@ -153,7 +153,7 @@ done
 
 # Host decoder libraries are compiled from the paired generated server side. These static
 # archives are the decoder half; the Android EGL/ANativeWindow RenderServer adapter is next.
-for file in GLClientState.cpp glUtils.cpp TcpStream.cpp TimeUtils.cpp; do
+for file in GLClientState.cpp GLSharedGroup.cpp glUtils.cpp TcpStream.cpp TimeUtils.cpp; do
     name=${file%.cpp}
     compile_host "$host_obj/common/$name.o" "$common/$file" "$host_includes"
 done
