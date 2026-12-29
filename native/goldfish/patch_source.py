@@ -380,6 +380,34 @@ def patch_thread_info(header: Path, source: Path) -> None:
     source.write_text(s, encoding="utf-8")
 
 
+def patch_renderer_platform_types(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    old = """#if defined(_WIN32) || defined(__VC32__) && !defined(__CYGWIN__) && !defined(__SCITECH_SNAP__) /* Win32 and WinCE */"""
+    new = """#if defined(__ANDROID__)
+#include <android/native_window.h>
+typedef ANativeWindow* FBNativeWindowType;
+
+#elif defined(_WIN32) || defined(__VC32__) && !defined(__CYGWIN__) && !defined(__SCITECH_SNAP__) /* Win32 and WinCE */"""
+    text = replace_once(text, old, new, "add Android native-window platform types")
+    path.write_text(text, encoding="utf-8")
+
+
+def patch_renderer_thread_info(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    prefix = '#include "ThreadInfo.h"\n'
+    if not text.startswith(prefix):
+        raise SystemExit("renderer ThreadInfo.cpp include header changed")
+    body = """// C++ thread-local storage keeps renderer state private to each render thread.
+static thread_local RenderThreadInfo s_renderThreadInfo;
+
+RenderThreadInfo *getRenderThreadInfo()
+{
+    return &s_renderThreadInfo;
+}
+"""
+    path.write_text(text[:len(prefix)] + "\n" + body, encoding="utf-8")
+
+
 def patch_shared_group(header: Path, source: Path) -> None:
     h = header.read_text(encoding="utf-8")
     h = replace_once(h,
@@ -520,6 +548,8 @@ def main() -> None:
     )
     patch_client(system / "HostConnection.cpp")
     patch_server(root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp")
+    patch_renderer_platform_types(root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
+    patch_renderer_thread_info(root / "tools/emulator/opengl/host/libs/libOpenglRender/ThreadInfo.cpp")
     patch_tcp_stream(common / "TcpStream.cpp")
     patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
     patch_shared_group(common / "GLSharedGroup.h", common / "GLSharedGroup.cpp")
