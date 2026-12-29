@@ -56,7 +56,7 @@ if [ ! -f "$keystore" ]; then
     exit 1
 fi
 
-"$bt/apksigner" sign --ks "$keystore" --ks-key-alias "$key_alias" \\
-    --ks-pass "pass:$store_password" --key-pass "pass:$key_password" \\
+"$bt/apksigner" sign --ks "$keystore" --ks-key-alias "$key_alias" \
+    --ks-pass "pass:$store_password" --key-pass "pass:$key_password" \
     --out "$root/build/guestdroid.apk" "$out/aligned.apk"
 echo "Built signed APK: $root/build/guestdroid.apk"
