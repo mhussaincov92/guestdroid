@@ -11,9 +11,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * After the guest has booted: first-boot settings (setup wizard skipped, screen kept on,
- * animations off, hardware keyboard) once, and on every boot the screen reader installed
- * and turned on. As AAE provisions its devices, through the guest shell.
+ * After the guest has booted: first-boot setup settings once, nonessential animations disabled
+ * on every boot, and the screen reader installed and turned on. Runs through the guest shell.
  */
 final class Provisioner {
     private static final String TAG = "GuestDroid";
@@ -98,11 +97,18 @@ final class Provisioner {
             report("Applying first start settings");
             sh.run("settings put global device_provisioned 1; settings put secure user_setup_complete 1;"
                     + " settings put global stay_on_while_plugged_in 7; settings put system screen_off_timeout 2147483647;"
-                    + " settings put global window_animation_scale 0; settings put global transition_animation_scale 0;"
-                    + " settings put global animator_duration_scale 0; settings put secure show_ime_with_hard_keyboard 0;"
+                    + " settings put secure show_ime_with_hard_keyboard 0;"
                     + " locksettings set-disabled true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard");
             marker.createNewFile();
         }
+        /*
+         * Keep nonessential Android window effects disabled on every boot, not just the first
+         * provision. This is useful for a slower software-rendered guest and reduces unnecessary
+         * motion for screen-reader users. It does not disable TalkBack, speech, focus or touch.
+         */
+        sh.run("settings put global window_animation_scale 0;"
+                + " settings put global transition_animation_scale 0;"
+                + " settings put global animator_duration_scale 0");
         GuestService.guestBooted();
         // The guest's rotation follows the host's (MainActivity keeps it so).
         android.view.Display d = c.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY);
