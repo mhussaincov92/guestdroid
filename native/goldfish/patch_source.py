@@ -149,6 +149,66 @@ def patch_tcp_stream(path: Path) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
+    one = gles1.read_text(encoding="utf-8")
+    one = replace_once(one, '#include <assert.h>\\n',
+                       '#include <assert.h>\\n#include <stdint.h>\\n',
+                       "include pointer-width types in GLES 1 encoder")
+    helper = """static bool pointerToProtocolOffset(const void *pointer, uintptr_t addend, GLuint *offset)
+{
+    const uintptr_t base = reinterpret_cast<uintptr_t>(pointer);
+    const uintptr_t maxOffset = static_cast<uintptr_t>(UINT32_MAX);
+    if (base > maxOffset || addend > maxOffset - base) return false;
+    *offset = static_cast<GLuint>(base + addend);
+    return true;
+}
+
+"""
+    one = replace_once(one, "#define DEFINE_AND_VALIDATE_HOST_CONNECTION(ret)",
+                       helper + "#define DEFINE_AND_VALIDATE_HOST_CONNECTION(ret)",
+                       "add checked GLES 1 buffer-offset conversion")
+    old_bind = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
+
+                switch(i) {"""
+    new_bind = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
+                GLuint vboOffset = 0;
+                if (!pointerToProtocolOffset(state->data, static_cast<uintptr_t>(firstIndex), &vboOffset)) {
+                    LOGE("GLES 1 buffer offset exceeds the 32-bit Goldfish wire format\\n");
+                    this->setError(GL_INVALID_VALUE);
+                    return;
+                }
+
+                switch(i) {"""
+    one = replace_once(one, old_bind, new_bind,
+                       "validate GLES 1 VBO offset before encoding")
+    for expression in [
+        "(GLuint)state->data + firstIndex",
+        "(GLuint) state->data + firstIndex",
+        "(GLuint)state->data+firstIndex",
+    ]:
+        count = one.count(expression)
+        if count == 0:
+            raise SystemExit(f"GLES 1 pointer conversion: expected at least one occurrence of {expression}")
+        one = one.replace(expression, "vboOffset")
+    gles1.write_text(one, encoding="utf-8")
+
+    two = gles2.read_text(encoding="utf-8")
+    two = replace_once(two, '#include <assert.h>\\n',
+                       '#include <assert.h>\\n#include <stdint.h>\\n',
+                       "include pointer-width types in GLES 2 encoder")
+    old_index = "            ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"
+    new_index = """            const uintptr_t indexOffset = reinterpret_cast<uintptr_t>(indices);
+            if (indexOffset > static_cast<uintptr_t>(UINT32_MAX)) {
+                LOGE("GLES 2 index buffer offset exceeds the 32-bit Goldfish wire format\\n");
+                ctx->setError(GL_INVALID_VALUE);
+                return;
+            }
+            ctx->glDrawElementsOffset(ctx, mode, count, static_cast<GLuint>(indexOffset));"""
+    two = replace_once(two, old_index, new_index,
+                       "validate GLES 2 element-buffer offset before encoding")
+    gles2.write_text(two, encoding="utf-8")
+
+
 def patch_thread_info(header: Path, source: Path) -> None:
     h = header.read_text(encoding="utf-8")
     h = replace_once(h, "#include <pthread.h>\n#ifdef HAVE_ANDROID_OS\n#include <bionic_tls.h>\n#endif",
@@ -329,7 +389,7 @@ def main() -> None:
     common = root / "tools/emulator/opengl/shared/OpenglCodecCommon"
     system = root / "tools/emulator/opengl/system/OpenglSystemCommon"
     patch_emugen(root / "tools/emulator/opengl/host/tools/emugen/main.cpp")
-    patch_client(system / "HostConnection.cpp")
+    patch_guest_encoders(root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp",\n                         root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp")\n    patch_client(system / "HostConnection.cpp")
     patch_server(root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp")
     patch_tcp_stream(common / "TcpStream.cpp")
     patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
