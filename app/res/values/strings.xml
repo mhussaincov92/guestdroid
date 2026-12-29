@@ -12,7 +12,7 @@
     <string name="display_save">Save Display Setting</string>
     <string name="display_saved">Display setting saved. Stop and restart the guest for the new resolution to take effect.</string>
     <string name="display_renderer_title">Graphics renderer</string>
-    <string name="display_renderer_status">Current guest renderer: software graphics. Host GPU rendering is being investigated and is not enabled yet.</string>
+    <string name="display_renderer_status">The default guest renderer is software. Experimental Goldfish rendering is a separate opt-in mode for compatible Android 7/7.1 64-bit guest images. The normal software setting is unchanged when the option is off.</string>
     <string name="display_gpu_probe">Check Phone GPU Access</string>
     <string name="display_guest_graphics_heading">Installed Guest Graphics</string>
     <string name="display_guest_graphics_description">Read-only inspection of the installed Android guest. It checks its graphics boot setting and looks for existing Goldfish emulator graphics libraries. This does not change the guest or enable GPU rendering.</string>
@@ -107,4 +107,13 @@
     <string name="child_process_limit">Child process restrictions: on. Android ends the guest system when apps run more than 32 child processes. Turn on Disable child process restrictions in Developer options.</string>
     <string name="developer_options">Developer Options</string>
     <string name="state_killed_limit">Stopped by Android\'s child process limit</string>
+    <string name="display_goldfish_heading">Experimental Goldfish guest graphics</string>
+    <string name="display_goldfish_description">This experimental mode connects an Android 7.0 or 7.1 64-bit guest to the phone\'s public EGL/GLES driver through a private loopback connection. It is off by default and requires the guest to be stopped and started again. GuestDroid first checks that the phone can start the host renderer and attach the current display Surface. If that check fails, it keeps the normal software graphics configuration. A successful start is not proof of hardware acceleration until the guest has rendered and displayed a real frame. Do not use this option with other Android versions.</string>
+    <string name="display_goldfish_toggle">Use experimental Goldfish renderer for Android 7/7.1 guests</string>
+    <string name="display_goldfish_toggle_accessibility">Use experimental Goldfish renderer for Android 7 or 7.1 64-bit guests. Off by default. Stop and restart the guest after changing this option. If the phone or guest image is not compatible, GuestDroid keeps software rendering.</string>
+    <string name="display_goldfish_restart_enabled">Experimental Goldfish rendering selected. Stop and restart the guest to try it.</string>
+    <string name="display_goldfish_restart_disabled">Goldfish rendering is off. The guest will use its normal software graphics path.</string>
+    <string name="display_goldfish_ready">Goldfish host renderer started and attached to the guest display. Waiting for a guest graphics connection.</string>
+    <string name="display_goldfish_unavailable">Goldfish host renderer could not start. The guest will use software graphics.</string>
+    <string name="display_goldfish_unsupported_guest">This guest image is not Android 7/7.1 64-bit. The guest will use software graphics.</string>
 </resources>
