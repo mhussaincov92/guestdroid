@@ -243,9 +243,50 @@ ln -sf /dev/null "$Q/ctrl"
 echo "idx iface acct_tag_hex uid_tag_int cnt_set rx_bytes rx_packets tx_bytes tx_packets rx_tcp_bytes rx_tcp_packets rx_udp_bytes rx_udp_packets rx_other_bytes rx_other_packets tx_tcp_bytes tx_tcp_packets tx_udp_bytes tx_udp_packets tx_other_bytes tx_other_packets" > "$Q/stats"
 echo "ifname total_skb_rx_bytes total_skb_rx_packets total_skb_tx_bytes total_skb_tx_packets" > "$Q/iface_stat_fmt"
 : > "$Q/iface_stat_all"
-# qemu=1 and qemu.gles=0 select the software renderer: libGLES_android in the EGL loader and
-# software UI rendering in ThreadedRenderer. gdsup provides /dev/qemu_pipe (-q).
-echo "qemu=1 qemu.gles=0 androidboot.hardware=gd androidboot.selinux=permissive androidboot.gd.loglevel=${GD_LOGLEVEL:-5} androidboot.gd.density=${GD_DENSITY:-320}" > "$R/.gd/cmdline"
+# Goldfish acceleration is experimental and only packaged for Android 7.0/7.1 arm64.
+# Keep exact backups so turning the option off restores the image's original emulator libraries.
+GOLD_FISH=0
+GOLD_FISH_DIR="$R/.gd/orig/system/lib64"
+GOLD_FISH_LIBS="libOpenglSystemCommon.so libGLESv1_enc.so libGLESv2_enc.so lib_renderControl_enc.so"
+rm -f "$R/.gd/goldfish-active"
+if [ "${GD_GOLDFISH:-0}" = "1" ]; then
+	if { [ "$API" -eq 24 ] || [ "$API" -eq 25 ]; } && [ -d "$R/system/lib64" ]; then
+		GOLD_FISH_READY=1
+		for f in $GOLD_FISH_LIBS; do
+			if [ ! -s "$R/.gd/lib/$f" ]; then GOLD_FISH_READY=0; fi
+		done
+		if [ "$GOLD_FISH_READY" -eq 1 ]; then
+			mkdir -p "$GOLD_FISH_DIR"
+			for f in $GOLD_FISH_LIBS; do
+				if [ -f "$R/system/lib64/$f" ] && [ ! -e "$GOLD_FISH_DIR/$f" ]; then
+					cp "$R/system/lib64/$f" "$GOLD_FISH_DIR/$f"
+				fi
+				cp "$R/.gd/lib/$f" "$R/system/lib64/$f"
+				chmod 0644 "$R/system/lib64/$f"
+			done
+			GOLD_FISH=1
+			: > "$R/.gd/goldfish-active"
+		else
+			echo "Goldfish disabled: packaged guest encoder libraries are incomplete."
+		fi
+	else
+		echo "Goldfish disabled: only Android 7.0/7.1 arm64 guest images are supported."
+	fi
+fi
+
+if [ "$GOLD_FISH" -eq 0 ]; then
+	for f in $GOLD_FISH_LIBS; do
+		if [ -f "$GOLD_FISH_DIR/$f" ]; then
+			cp "$GOLD_FISH_DIR/$f" "$R/system/lib64/$f"
+		elif [ -f "$R/system/lib64/$f" ] && [ -f "$R/.gd/orig/system/lib64/.goldfish-created" ]; then
+			rm -f "$R/system/lib64/$f"
+		fi
+	done
+fi
+
+# qemu=1 selects the Android guest's Goldfish EGL emulation stack when enabled. The default
+# qemu.gles=0 continues to use libGLES_android and the existing software display path.
+echo "qemu=1 qemu.gles=$GOLD_FISH androidboot.hardware=gd androidboot.selinux=permissive androidboot.gd.loglevel=${GD_LOGLEVEL:-5} androidboot.gd.density=${GD_DENSITY:-320}" > "$R/.gd/cmdline"
 # No ueventd: device nodes are bound in by proot.
 # (init.rc moved to /system/etc/init/hw in Android 11.)
 for f in "$R/init.rc" "$R/system/etc/init/hw/init.rc"; do
