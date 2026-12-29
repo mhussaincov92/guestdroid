@@ -151,8 +151,8 @@ def patch_tcp_stream(path: Path) -> None:
 
 def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
     one = gles1.read_text(encoding="utf-8")
-    one = replace_once(one, '#include <assert.h>\\n',
-                       '#include <assert.h>\\n#include <stdint.h>\\n',
+    one = replace_once(one, '#include <assert.h>\n',
+                       '#include <assert.h>\n#include <stdint.h>\n',
                        "include pointer-width types in GLES 1 encoder")
     helper = """static bool pointerToProtocolOffset(const void *pointer, uintptr_t addend, GLuint *offset)
 {
@@ -193,8 +193,8 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
     gles1.write_text(one, encoding="utf-8")
 
     two = gles2.read_text(encoding="utf-8")
-    two = replace_once(two, '#include <assert.h>\\n',
-                       '#include <assert.h>\\n#include <stdint.h>\\n',
+    two = replace_once(two, '#include <assert.h>\n',
+                       '#include <assert.h>\n#include <stdint.h>\n',
                        "include pointer-width types in GLES 2 encoder")
     old_index = "            ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"
     new_index = """            const uintptr_t indexOffset = reinterpret_cast<uintptr_t>(indices);
