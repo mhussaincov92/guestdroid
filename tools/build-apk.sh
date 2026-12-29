@@ -11,6 +11,8 @@ plat=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)
 cc=$(ls -d "$ndk"/toolchains/llvm/prebuilt/* | head -1)/bin/aarch64-linux-android31-clang
 proot=${PROOT_LIBS:-$root/build/proot-libs}
 out=$root/build/apk
+mkdir -p "$root/build"
+rm -f "$root/build/guestdroid.apk" "$root/build/guestdroid-unsigned.apk"
 rm -rf "$out" && mkdir -p "$out/lib/arm64-v8a" "$out/gen" "$out/classes" "$out/assets"
 
 if [ "${GUESTDROID_BUILD_VIRGL:-1}" = "1" ]; then
@@ -34,5 +36,27 @@ javac -source 11 -target 11 -nowarn -d "$out/classes" -classpath "$plat/android.
 "$bt/d8" --min-api 31 --lib "$plat/android.jar" --output "$out" $(find "$out/classes" -name '*.class')
 (cd "$out" && zip -q base.apk classes.dex && zip -q -r base.apk lib)
 "$bt/zipalign" -f -P 16 4 "$out/base.apk" "$out/aligned.apk"
-"$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$root/build/guestdroid.apk" "$out/aligned.apk"
-echo "Built $root/build/guestdroid.apk"
+
+# CI without a persistent key must never emit a newly signed APK under a throwaway
+# certificate. Keep the package buildable and verifiable, but make the unsigned output
+# deliberately distinct so it cannot be mistaken for an install-ready update.
+if [ "${GUESTDROID_UNSIGNED:-0}" = "1" ]; then
+    cp "$out/aligned.apk" "$root/build/guestdroid-unsigned.apk"
+    echo "Built unsigned verification APK: $root/build/guestdroid-unsigned.apk"
+    exit 0
+fi
+
+keystore=${GUESTDROID_KEYSTORE:-$HOME/.android/debug.keystore}
+key_alias=${GUESTDROID_KEY_ALIAS:-androiddebugkey}
+store_password=${GUESTDROID_KEYSTORE_PASSWORD:-android}
+key_password=${GUESTDROID_KEY_PASSWORD:-$store_password}
+if [ ! -f "$keystore" ]; then
+    echo "Signing keystore not found: $keystore" >&2
+    echo "Set GUESTDROID_KEYSTORE or use GUESTDROID_UNSIGNED=1 for a build-only APK." >&2
+    exit 1
+fi
+
+"$bt/apksigner" sign --ks "$keystore" --ks-key-alias "$key_alias" \\
+    --ks-pass "pass:$store_password" --key-pass "pass:$key_password" \\
+    --out "$root/build/guestdroid.apk" "$out/aligned.apk"
+echo "Built signed APK: $root/build/guestdroid.apk"
