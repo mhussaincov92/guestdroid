@@ -15,11 +15,14 @@ shared_cpp = (root / "tools/emulator/opengl/shared/OpenglCodecCommon/GLSharedGro
 
 emugen_main = (root / "tools/emulator/opengl/host/tools/emugen/main.cpp").read_text()
 gles1_encoder = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp").read_text()
+gles1_header = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.h").read_text()
 gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp").read_text()
 
 checks = {
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
     "GLES 1 encoder checks full-width VBO offsets": "pointerToProtocolOffset" in gles1_encoder and "UINT32_MAX" in gles1_encoder,
+    "GLES 1 invalid offsets cancel the draw": "bool sendVertexData(unsigned first, unsigned count);" in gles1_header and gles1_encoder.count("if (!ctx->sendVertexData(") == 3,
+    "GLES 1 checks its index-buffer offset": "pointerToProtocolOffset(indices, 0, &indexOffset)" in gles1_encoder,
     "GLES 1 encoder no longer truncates VBO or index pointers": "(GLuint)state->data" not in gles1_encoder and "(GLuint) state->data" not in gles1_encoder and "(GLuint)indices" not in gles1_encoder,
     "GLES 2 encoder checks 32-bit index-buffer offsets": "indexOffset > static_cast<uintptr_t>(UINT32_MAX)" in gles2_encoder and "static_cast<GLuint>(indexOffset)" in gles2_encoder,
     "GLES 2 encoder no longer truncates element pointers": "(GLuint)indices" not in gles2_encoder,
