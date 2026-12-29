@@ -395,9 +395,9 @@ typedef ANativeWindow* FBNativeWindowType;
 def patch_renderer_lifetime(server_cpp: Path, server_h: Path,
                             thread_cpp: Path, thread_h: Path) -> None:
     header = server_h.read_text(encoding="utf-8")
-    header = replace_once(header, "    RenderServer();\n",
-                          "    RenderServer();\n    ~RenderServer();\n",
-                          "declare renderer server resource destructor")
+    header = replace_once(header, "public:\n    static RenderServer *create",
+                          "public:\n    ~RenderServer();\n    static RenderServer *create",
+                          "declare public renderer server resource destructor")
     server_h.write_text(header, encoding="utf-8")
 
     source = server_cpp.read_text(encoding="utf-8")
@@ -464,9 +464,9 @@ RenderServer::~RenderServer()
     server_cpp.write_text(source, encoding="utf-8")
 
     header = thread_h.read_text(encoding="utf-8")
-    header = replace_once(header, "    RenderThread();\n",
-                          "    RenderThread();\n    ~RenderThread();\n",
-                          "declare render-thread stream destructor")
+    header = replace_once(header, "public:\n    static RenderThread *create",
+                          "public:\n    ~RenderThread();\n    static RenderThread *create",
+                          "declare public render-thread stream destructor")
     thread_h.write_text(header, encoding="utf-8")
 
     source = thread_cpp.read_text(encoding="utf-8")
