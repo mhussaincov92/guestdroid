@@ -107,10 +107,14 @@ compile os-thread "$osutils/osThreadUnix.cpp"
     -Wl,--end-group \
     -landroid -ldl -llog -pthread
 
+runtime="$ndk/toolchains/llvm/prebuilt/$host/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+[ -s "$runtime" ] || { echo "NDK shared C++ runtime missing: $runtime" >&2; exit 1; }
+cp "$runtime" "$output/libc++_shared.so"
 header=$("$readelf" -h "$output/libguestdroid_goldfish_host.so")
 echo "$header" | grep -q "Class:.*ELF64"
 echo "$header" | grep -q "Machine:.*AArch64"
 dynamic=$("$readelf" -d "$output/libguestdroid_goldfish_host.so")
+echo "$dynamic" | grep -q "libc++_shared.so"
 if echo "$dynamic" | grep -Eqi 'X11|libGL\.so'; then
     echo "Host renderer unexpectedly depends on desktop X11/OpenGL" >&2
     exit 1
