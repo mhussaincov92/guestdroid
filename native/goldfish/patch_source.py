@@ -150,12 +150,13 @@ def patch_tcp_stream(path: Path) -> None:
 
 
 def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
-    header_path = gles1.parent / "GLEncoder.h"
-    header = header_path.read_text(encoding="utf-8")
-    header = replace_once(header, "    void sendVertexData(unsigned first, unsigned count);",
-                          "    bool sendVertexData(unsigned first, unsigned count);",
-                          "make GLES 1 draw preparation report failure")
-    header_path.write_text(header, encoding="utf-8")
+    # GLES 1: offsets are 32-bit fields on the Goldfish wire, even on a 64-bit guest.
+    header1_path = gles1.parent / "GLEncoder.h"
+    header1 = header1_path.read_text(encoding="utf-8")
+    header1 = replace_once(header1, "    void sendVertexData(unsigned first, unsigned count);",
+                           "    bool sendVertexData(unsigned first, unsigned count);",
+                           "make GLES 1 draw preparation report failure")
+    header1_path.write_text(header1, encoding="utf-8")
 
     one = gles1.read_text(encoding="utf-8")
     one = replace_once(one, "void GLEncoder::sendVertexData(unsigned int first, unsigned int count)",
@@ -164,7 +165,7 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
     one = replace_once(one, '#include <assert.h>\n',
                        '#include <assert.h>\n#include <stdint.h>\n',
                        "include pointer-width types in GLES 1 encoder")
-    helper = """static bool pointerToProtocolOffset(const void *pointer, uintptr_t addend, GLuint *offset)
+    helper1 = """static bool pointerToProtocolOffset(const void *pointer, uintptr_t addend, GLuint *offset)
 {
     const uintptr_t base = reinterpret_cast<uintptr_t>(pointer);
     const uintptr_t maxOffset = static_cast<uintptr_t>(UINT32_MAX);
@@ -175,12 +176,12 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
 
 """
     one = replace_once(one, "#define DEFINE_AND_VALIDATE_HOST_CONNECTION(ret)",
-                       helper + "#define DEFINE_AND_VALIDATE_HOST_CONNECTION(ret)",
+                       helper1 + "#define DEFINE_AND_VALIDATE_HOST_CONNECTION(ret)",
                        "add checked GLES 1 buffer-offset conversion")
-    old_bind = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
+    old_vbo1 = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
 
                 switch(i) {"""
-    new_bind = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
+    new_vbo1 = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
                 GLuint vboOffset = 0;
                 if (!pointerToProtocolOffset(state->data, static_cast<uintptr_t>(firstIndex), &vboOffset)) {
                     LOGE("GLES 1 buffer offset exceeds the 32-bit Goldfish wire format\\n");
@@ -189,7 +190,7 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
                 }
 
                 switch(i) {"""
-    one = replace_once(one, old_bind, new_bind,
+    one = replace_once(one, old_vbo1, new_vbo1,
                        "validate GLES 1 VBO offset before encoding")
     for expression in [
         "(GLuint)state->data + firstIndex",
@@ -200,10 +201,86 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
         if count == 0:
             raise SystemExit(f"GLES 1 pointer conversion: expected at least one occurrence of {expression}")
         one = one.replace(expression, "vboOffset")
-    old_index = """            ctx->sendVertexAttributes(0, count);
+    old_index1 = """            ctx->sendVertexData(0, count);
             ctx->m_glBindBuffer_enc(self, GL_ELEMENT_ARRAY_BUFFER, ctx->m_state->currentIndexVbo());
             ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"""
-    new_index = """            if (!ctx->sendVertexAttributes(0, count)) return;
+    new_index1 = """            if (!ctx->sendVertexData(0, count)) return;
+            ctx->m_glBindBuffer_enc(self, GL_ELEMENT_ARRAY_BUFFER, ctx->m_state->currentIndexVbo());
+            GLuint indexOffset = 0;
+            if (!pointerToProtocolOffset(indices, 0, &indexOffset)) {
+                LOGE("GLES 1 index buffer offset exceeds the 32-bit Goldfish wire format\\n");
+                ctx->setError(GL_INVALID_VALUE);
+                return;
+            }
+            ctx->glDrawElementsOffset(ctx, mode, count, type, indexOffset);"""
+    one = replace_once(one, old_index1, new_index1,
+                       "validate GLES 1 element-buffer offset before encoding")
+    one = replace_once(
+        one,
+        """    }
+}
+
+void GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)""",
+        """    }
+    return true;
+}
+
+void GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)""",
+        "return successful GLES 1 draw preparation")
+    one = replace_once(one, "    ctx->sendVertexData(first, count);",
+                       "    if (!ctx->sendVertexData(first, count)) return;",
+                       "cancel GLES 1 draw when VBO offset is invalid")
+    one = replace_once(one, "            ctx->sendVertexData(minIndex, maxIndex - minIndex + 1);",
+                       "            if (!ctx->sendVertexData(minIndex, maxIndex - minIndex + 1)) return;",
+                       "cancel GLES 1 adjusted indexed draw when VBO offset is invalid")
+    gles1.write_text(one, encoding="utf-8")
+
+    # GLES 2 uses the same 32-bit Goldfish buffer-offset fields.
+    header2_path = gles2.parent / "GL2Encoder.h"
+    header2 = header2_path.read_text(encoding="utf-8")
+    header2 = replace_once(header2, "    void sendVertexAttributes(GLint first, GLsizei count);",
+                           "    bool sendVertexAttributes(GLint first, GLsizei count);",
+                           "make GLES 2 draw preparation report failure")
+    header2_path.write_text(header2, encoding="utf-8")
+
+    two = gles2.read_text(encoding="utf-8")
+    two = replace_once(two, "void GL2Encoder::sendVertexAttributes(GLint first, GLsizei count)",
+                       "bool GL2Encoder::sendVertexAttributes(GLint first, GLsizei count)",
+                       "return GLES 2 draw preparation status")
+    two = replace_once(two, '#include <assert.h>\n',
+                       '#include <assert.h>\n#include <stdint.h>\n',
+                       "include pointer-width types in GLES 2 encoder")
+    helper2 = """static bool pointerToProtocolOffsetGles2(const void *pointer, uintptr_t addend, GLuint *offset)
+{
+    const uintptr_t base = reinterpret_cast<uintptr_t>(pointer);
+    const uintptr_t maxOffset = static_cast<uintptr_t>(UINT32_MAX);
+    if (base > maxOffset || addend > maxOffset - base) return false;
+    *offset = static_cast<GLuint>(base + addend);
+    return true;
+}
+
+"""
+    two = replace_once(two, "GL2Encoder::GL2Encoder(IOStream *stream)",
+                       helper2 + "GL2Encoder::GL2Encoder(IOStream *stream)",
+                       "add checked GLES 2 buffer-offset conversion")
+    old_vbo2 = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
+                this->glVertexAttribPointerOffset(this, i, state->size, state->type, state->normalized, state->stride,
+                                                  (GLuint) state->data + firstIndex);"""
+    new_vbo2 = """                this->m_glBindBuffer_enc(this, GL_ARRAY_BUFFER, state->bufferObject);
+                GLuint vboOffset = 0;
+                if (!pointerToProtocolOffsetGles2(state->data, static_cast<uintptr_t>(firstIndex), &vboOffset)) {
+                    LOGE("GLES 2 vertex buffer offset exceeds the 32-bit Goldfish wire format\\n");
+                    this->setError(GL_INVALID_VALUE);
+                    return false;
+                }
+                this->glVertexAttribPointerOffset(this, i, state->size, state->type, state->normalized, state->stride,
+                                                  vboOffset);"""
+    two = replace_once(two, old_vbo2, new_vbo2,
+                       "validate GLES 2 vertex-buffer offset before encoding")
+    old_index2 = """            ctx->sendVertexAttributes(0, count);
+            ctx->m_glBindBuffer_enc(self, GL_ELEMENT_ARRAY_BUFFER, ctx->m_state->currentIndexVbo());
+            ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"""
+    new_index2 = """            if (!ctx->sendVertexAttributes(0, count)) return;
             ctx->m_glBindBuffer_enc(self, GL_ELEMENT_ARRAY_BUFFER, ctx->m_state->currentIndexVbo());
             GLuint indexOffset = 0;
             if (!pointerToProtocolOffsetGles2(indices, 0, &indexOffset)) {
@@ -212,11 +289,20 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
                 return;
             }
             ctx->glDrawElementsOffset(ctx, mode, count, type, indexOffset);"""
-    two = replace_once(two, old_index, new_index,
+    two = replace_once(two, old_index2, new_index2,
                        "validate GLES 2 element-buffer offset before encoding")
-    two = replace_once(two, "    }\\n}\\n\\nvoid GL2Encoder::s_glDrawArrays",
-                       "    }\\n    return true;\\n}\\n\\nvoid GL2Encoder::s_glDrawArrays",
-                       "return successful GLES 2 draw preparation")
+    two = replace_once(
+        two,
+        """    }
+}
+
+void GL2Encoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)""",
+        """    }
+    return true;
+}
+
+void GL2Encoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)""",
+        "return successful GLES 2 draw preparation")
     two = replace_once(two, "    ctx->sendVertexAttributes(first, count);",
                        "    if (!ctx->sendVertexAttributes(first, count)) return;",
                        "cancel GLES 2 draw when VBO offset is invalid")
@@ -229,7 +315,6 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
                        "            const char *brace = strrchr(name,'[');",
                        "preserve constness of GLES2 uniform name")
     gles2.write_text(two, encoding="utf-8")
-
 
 def patch_thread_info(header: Path, source: Path) -> None:
     h = header.read_text(encoding="utf-8")
