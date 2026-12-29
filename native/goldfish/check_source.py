@@ -22,6 +22,9 @@ renderer_server = (root / "tools/emulator/opengl/host/libs/libOpenglRender/Rende
 renderer_server_header = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.h").read_text()
 renderer_thread = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.cpp").read_text()
 renderer_thread_header = (root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.h").read_text()
+renderer_egl_dispatch = (root / "tools/emulator/opengl/host/libs/libOpenglRender/EGLDispatch.cpp").read_text()
+renderer_gles1_dispatch = (root / "tools/emulator/opengl/host/libs/libOpenglRender/GLDispatch.cpp").read_text()
+renderer_gles2_dispatch = (root / "tools/emulator/opengl/host/libs/libOpenglRender/GL2Dispatch.cpp").read_text()
 gles1_encoder = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.cpp").read_text()
 gles1_header = (root / "tools/emulator/opengl/system/GLESv1_enc/GLEncoder.h").read_text()
 gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp").read_text()
@@ -31,6 +34,7 @@ checks = {
     "emugen uses the declared POSIX getopt interface": "#include <getopt.h>" in emugen_main,
     "guest connection avoids Android-only gettid diagnostics": "gettid()" not in host_connection,
     "host renderer uses Android ANativeWindow platform types": "#if defined(__ANDROID__)" in platform_types and "ANativeWindow* FBNativeWindowType" in platform_types,
+    "host renderer loads Android public EGL and GLES drivers": '"libEGL.so"' in renderer_egl_dispatch and '"libGLESv1_CM.so"' in renderer_gles1_dispatch and '"libGLESv2.so"' in renderer_gles2_dispatch,
     "host renderer thread state uses C++ TLS": "static thread_local RenderThreadInfo" in renderer_thread_info and "cutils/threads.h" not in renderer_thread_info,
     "renderer shutdown connection uses loopback": 'stream->connect("127.0.0.1", s_renderPort)' in renderer_api and 'stream->connect("localhost", s_renderPort)' not in renderer_api,
     "renderer start failures release framebuffer": "FrameBuffer::finalize();" in renderer_api and "if (!s_renderThread->start())" in renderer_api,
