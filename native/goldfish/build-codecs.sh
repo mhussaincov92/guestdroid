@@ -82,7 +82,7 @@ generate_pair gl2 "$guest_system/GLESv2_enc"
 generate_pair renderControl "$guest_system/renderControl_enc"
 
 guest_includes="-I$compat -I$common -I$host_include -I$guest_system/GLESv1_enc -I$guest_system/GLESv2_enc -I$guest_system/renderControl_enc -I$guest_system/OpenglSystemCommon -I$gen/guest/gl -I$gen/guest/gl2 -I$gen/guest/renderControl"
-host_includes="-I$compat -I$common -I$host_include -I$osutils -I$host_libs/GLESv1_dec -I$host_libs/GLESv2_dec -I$host_libs/renderControl_dec -I$guest_system/GLESv1_enc -I$guest_system/GLESv2_enc -I$guest_system/renderControl_enc -I$host_libs/Translator/include -I$gen/host/gl -I$gen/host/gl2 -I$gen/host/renderControl"
+host_includes="-I$compat -I$common -I$host_include -I$osutils -I$host_libs/GLESv1_dec -I$host_libs/GLESv2_dec -I$host_libs/renderControl_dec -I$guest_system/GLESv1_enc -I$guest_system/GLESv2_enc -I$guest_system/renderControl_enc -I$gen/host/gl -I$gen/host/gl2 -I$gen/host/renderControl"
 
 compile_guest() {
     output="$1"
