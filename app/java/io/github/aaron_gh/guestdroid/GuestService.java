@@ -246,6 +246,7 @@ public class GuestService extends Service {
         ensureRenderer(home, root);
         copyAsset("gd-run.sh", new File(home, "gd-run.sh"));
         copyAsset("prepare-rootfs.sh", new File(home, "prepare-rootfs.sh"));
+        copyAsset("configure-goldfish-rootfs.sh", new File(home, "configure-goldfish-rootfs.sh"));
         copyAsset("vintf-kernel.awk", new File(home, "vintf-kernel.awk"));
         ProcessBuilder prep = new ProcessBuilder("/system/bin/sh", new File(home, "prepare-rootfs.sh").getPath(),
                 root.getPath());
