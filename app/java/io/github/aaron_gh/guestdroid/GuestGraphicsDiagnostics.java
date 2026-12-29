@@ -138,15 +138,31 @@ final class GuestGraphicsDiagnostics {
         report.append("Graphics libraries found (").append(found.size()).append("): ");
         report.append(found.isEmpty() ? "none in the standard locations" : join(found)).append('\n');
 
-        File eglConfig = new File(root, "system/lib/egl/egl.cfg");
-        if (!eglConfig.isFile()) eglConfig = new File(root, "system/lib/egl.cfg");
-        String config = readSmallText(eglConfig, 2048);
-        if (config != null) {
-            report.append("EGL configuration: ").append(config.trim().replace('\n', ';')).append('\n');
-        } else {
-            report.append("EGL configuration file: not found in standard locations.\n");
+        // Android's EGL loader uses an ABI-specific library directory. Check the 64-bit
+        // locations first because GuestDroid currently installs arm64-only guest images.
+        // Keep the 32-bit locations as diagnostics for mixed-ABI images and older layouts.
+        String[] eglConfigPaths = {
+                "system/lib64/egl/egl.cfg",
+                "vendor/lib64/egl/egl.cfg",
+                "product/lib64/egl/egl.cfg",
+                "system/lib/egl/egl.cfg",
+                "vendor/lib/egl/egl.cfg",
+                "product/lib/egl/egl.cfg"
+        };
+        List<String> eglConfigs = new ArrayList<>();
+        for (String relative : eglConfigPaths) {
+            String config = readSmallText(new File(root, relative), 2048);
+            if (config != null) {
+                eglConfigs.add(relative + ": " + config.trim().replace('\n', ';'));
+            }
         }
-
+        if (eglConfigs.isEmpty()) {
+            report.append("EGL configuration file: not found in the checked 64-bit or 32-bit AOSP locations.\n");
+        } else {
+            for (String config : eglConfigs) {
+                report.append("EGL configuration (").append(config).append(")\n");
+            }
+        }
         boolean goldfishEgl = containsSuffix(found, "libEGL_emulation.so");
         boolean goldfishGles = containsSuffix(found, "libGLESv2_emulation.so")
                 && containsSuffix(found, "libGLESv2_enc.so");
