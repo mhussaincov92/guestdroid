@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <unistd.h>
+#include <dlfcn.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -20,7 +21,6 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <aaudio/AAudio.h>
-#include "../../native/goldfish/android/GoldfishRendererBridge.h"
 
 #define TAG "GuestDroidHost"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -41,6 +41,73 @@ static uint8_t *fb;
 static uint32_t fb_w, fb_h, fb_stride, fb_size, fb_front;
 static int32_t transform; /* ANATIVEWINDOW_TRANSFORM_*: the guest display's rotation undone */
 static uint32_t crop_x, crop_y, crop_w, crop_h; /* the part of the panel shown (0 wide: all) */
+static void *goldfish_library;
+static int (*goldfish_prepare_fn)(int, int);
+static int (*goldfish_attach_fn)(ANativeWindow *, int, int, int);
+static void (*goldfish_detach_fn)(void);
+static void (*goldfish_rotation_fn)(int);
+static int (*goldfish_crop_fn)(int, int, int, int);
+static int (*goldfish_stop_fn)(void);
+
+static int load_goldfish_bridge_locked(void) {
+    if (goldfish_library) return 1;
+
+    void *handle = dlopen("libguestdroid_goldfish_host.so", RTLD_NOW | RTLD_LOCAL);
+    if (!handle) {
+        LOGI("Experimental Goldfish library unavailable: %s", dlerror());
+        return 0;
+    }
+
+    goldfish_prepare_fn = (int (*)(int, int))dlsym(handle, "guestdroid_goldfish_prepare");
+    goldfish_attach_fn = (int (*)(ANativeWindow *, int, int, int))dlsym(handle, "guestdroid_goldfish_attach");
+    goldfish_detach_fn = (void (*)(void))dlsym(handle, "guestdroid_goldfish_detach");
+    goldfish_rotation_fn = (void (*)(int))dlsym(handle, "guestdroid_goldfish_set_rotation");
+    goldfish_crop_fn = (int (*)(int, int, int, int))dlsym(handle, "guestdroid_goldfish_set_crop");
+    goldfish_stop_fn = (int (*)(void))dlsym(handle, "guestdroid_goldfish_stop");
+
+    if (!goldfish_prepare_fn || !goldfish_attach_fn || !goldfish_detach_fn
+            || !goldfish_rotation_fn || !goldfish_crop_fn || !goldfish_stop_fn) {
+        LOGI("Experimental Goldfish library is missing a required lifecycle entry point");
+        dlclose(handle);
+        goldfish_prepare_fn = NULL;
+        goldfish_attach_fn = NULL;
+        goldfish_detach_fn = NULL;
+        goldfish_rotation_fn = NULL;
+        goldfish_crop_fn = NULL;
+        goldfish_stop_fn = NULL;
+        return 0;
+    }
+
+    // Keep the bridge loaded after the guest session stops; its renderer dispatch state
+    // and thread-local destructors are process-wide and are not safe to unload/reload.
+    goldfish_library = handle;
+    return 1;
+}
+
+static int goldfish_prepare_locked(int width, int height) {
+    return load_goldfish_bridge_locked() && goldfish_prepare_fn(width, height);
+}
+
+static int goldfish_attach_locked(ANativeWindow *target, int width, int height, int rotation) {
+    return load_goldfish_bridge_locked() && goldfish_attach_fn(target, width, height, rotation);
+}
+
+static void goldfish_detach_locked(void) {
+    if (goldfish_library && goldfish_detach_fn) goldfish_detach_fn();
+}
+
+static void goldfish_rotation_locked(int rotation) {
+    if (goldfish_library && goldfish_rotation_fn) goldfish_rotation_fn(rotation);
+}
+
+static int goldfish_crop_locked(int x, int y, int width, int height) {
+    return load_goldfish_bridge_locked() && goldfish_crop_fn(x, y, width, height);
+}
+
+static int goldfish_stop_locked(void) {
+    return goldfish_library && goldfish_stop_fn ? goldfish_stop_fn() : 1;
+}
+
 static int goldfish_requested;
 static int goldfish_server_ready;
 static int goldfish_surface_active;
@@ -100,9 +167,9 @@ static void report_display_perf(uint64_t now_ns) {
 
 static void attach_goldfish_surface_locked(void) {
 	if (!goldfish_requested || !goldfish_server_ready || !window || goldfish_surface_active) return;
-	if (guestdroid_goldfish_attach(window, goldfish_width, goldfish_height, goldfish_rotation)) {
-		if (!guestdroid_goldfish_set_crop(crop_x, crop_y, crop_w, crop_h)) {
-			guestdroid_goldfish_detach();
+	if (goldfish_attach_locked(window, goldfish_width, goldfish_height, goldfish_rotation)) {
+		if (!goldfish_crop_locked(crop_x, crop_y, crop_w, crop_h)) {
+			goldfish_detach_locked();
 			LOGI("Goldfish crop update failed; retaining the software presenter");
 			return;
 		}
@@ -225,7 +292,7 @@ JNIEXPORT void JNICALL
 Java_io_github_aaron_1gh_guestdroid_Native_setSurface(JNIEnv *env, jclass c, jobject surface) {
 	pthread_mutex_lock(&lock);
 	if (goldfish_surface_active) {
-		guestdroid_goldfish_detach();
+		goldfish_detach_locked();
 		goldfish_surface_active = 0;
 	}
 	if (window) ANativeWindow_release(window);
@@ -246,7 +313,7 @@ Java_io_github_aaron_1gh_guestdroid_Native_setCrop(JNIEnv *env, jclass c, jint x
 	crop_h = (uint32_t)h;
 	window_configured = 0;
 	if (goldfish_requested && goldfish_server_ready
-			&& !guestdroid_goldfish_set_crop(crop_x, crop_y, crop_w, crop_h)) {
+			&& !goldfish_crop_locked(crop_x, crop_y, crop_w, crop_h)) {
 		goldfish_surface_active = 0;
 		LOGI("Goldfish could not recreate the cropped display surface");
 	}
@@ -263,7 +330,7 @@ Java_io_github_aaron_1gh_guestdroid_Native_setRotation(JNIEnv *env, jclass c, ji
 	pthread_mutex_lock(&lock);
 	transform = t[rotation & 3];
 	goldfish_rotation = rotation & 3;
-	if (goldfish_surface_active) guestdroid_goldfish_set_rotation(goldfish_rotation);
+	if (goldfish_surface_active) goldfish_rotation_locked(goldfish_rotation);
 	window_configured = 0;
 	draw_locked();
 	pthread_mutex_unlock(&lock);
@@ -277,10 +344,10 @@ Java_io_github_aaron_1gh_guestdroid_Native_configureGoldfishRenderer(
 	if (!enabled) {
 		goldfish_requested = 0;
 		if (goldfish_surface_active) {
-			guestdroid_goldfish_detach();
+			goldfish_detach_locked();
 			goldfish_surface_active = 0;
 		}
-		if (goldfish_server_ready) guestdroid_goldfish_stop();
+		if (goldfish_server_ready) goldfish_stop_locked();
 		goldfish_server_ready = 0;
 		goldfish_width = 0;
 		goldfish_height = 0;
@@ -297,18 +364,18 @@ Java_io_github_aaron_1gh_guestdroid_Native_configureGoldfishRenderer(
 	}
 
 	if (goldfish_surface_active) {
-		guestdroid_goldfish_detach();
+		goldfish_detach_locked();
 		goldfish_surface_active = 0;
 	}
 	if (goldfish_server_ready) {
-		guestdroid_goldfish_stop();
+		goldfish_stop_locked();
 		goldfish_server_ready = 0;
 	}
 
 	goldfish_requested = 1;
 	goldfish_width = width;
 	goldfish_height = height;
-	if (!guestdroid_goldfish_prepare(goldfish_width, goldfish_height)) {
+	if (!goldfish_prepare_locked(goldfish_width, goldfish_height)) {
 		goldfish_requested = 0;
 		goldfish_width = 0;
 		goldfish_height = 0;
@@ -318,7 +385,7 @@ Java_io_github_aaron_1gh_guestdroid_Native_configureGoldfishRenderer(
 	goldfish_server_ready = 1;
 	attach_goldfish_surface_locked();
 	if (!goldfish_surface_active) {
-		guestdroid_goldfish_stop();
+		goldfish_stop_locked();
 		goldfish_server_ready = 0;
 		goldfish_requested = 0;
 		goldfish_width = 0;
