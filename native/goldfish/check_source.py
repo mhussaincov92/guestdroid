@@ -26,7 +26,7 @@ checks = {
         and "RenderThread::create(stream)" in server
         and server.index("readFully(&clientFlags, sizeof(unsigned int))") < server.index("RenderThread::create(stream)")
     ),
-    "AOSP stream API keeps localhost-only as default": "bool listen(unsigned short port, bool localhost_only = true)" in stream_h,
+    "AOSP stream API keeps localhost-only as default": "int listen(unsigned short port, bool localhost_only = true)" in stream_h,
     "stream rejects non-local listener binds": "if (!localhost_only) return int(ERR_INVALID_SOCKET);" in stream_cpp,
     "stream listener binds to loopback address": "htonl(INADDR_LOOPBACK)" in stream_cpp and "::bind(m_sock" in stream_cpp,
     "stream client rejects non-loopback addresses": "loopback.s_addr != htonl(INADDR_LOOPBACK)" in stream_cpp,
