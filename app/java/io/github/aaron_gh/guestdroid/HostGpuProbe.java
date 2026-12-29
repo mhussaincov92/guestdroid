@@ -98,7 +98,7 @@ final class HostGpuProbe {
             }
 
             StringBuilder missing = new StringBuilder();
-            EGLConfig es1Config = chooseConfig(display, EGL14.EGL_OPENGL_ES_BIT);
+            EGLConfig es1Config = chooseConfig(display, 0);
             if (es1Config == null) {
                 appendMissing(missing, "no window-and-pbuffer EGL config for GLES 1");
             } else {
@@ -146,9 +146,10 @@ final class HostGpuProbe {
                     EGL14.EGL_NONE
             };
         } else {
+            // Match FrameBuffer::initialize(): its GLES 1 base config requires window and
+            // pbuffer support plus RGB channels, but does not request RENDERABLE_TYPE.
             attributes = new int[] {
                     EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT,
-                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES_BIT,
                     EGL14.EGL_RED_SIZE, 1,
                     EGL14.EGL_GREEN_SIZE, 1,
                     EGL14.EGL_BLUE_SIZE, 1,
