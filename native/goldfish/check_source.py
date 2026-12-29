@@ -11,6 +11,7 @@ goldfish_settings = (repo_root / "app/java/io/github/aaron_gh/guestdroid/Goldfis
 display_settings = (repo_root / "app/java/io/github/aaron_gh/guestdroid/DisplaySettingsActivity.java").read_text()
 guest_service = (repo_root / "app/java/io/github/aaron_gh/guestdroid/GuestService.java").read_text()
 prepare_rootfs = (repo_root / "tools/prepare-rootfs.sh").read_text()
+goldfish_rootfs_helper = (repo_root / "tools/configure-goldfish-rootfs.sh").read_text()
 apk_build = (repo_root / "tools/build-apk.sh").read_text()
 guest_codec_build = (repo_root / "native/goldfish/build-codecs.sh").read_text()
 host_renderer_build = (repo_root / "native/goldfish/build-host-renderer.sh").read_text()
@@ -86,10 +87,11 @@ checks = {
         guest_service.count("Native.configureGoldfishRenderer(false, 0, 0)") >= 3
     ),
     "rootfs keeps software default and gates Goldfish to Android 7": (
-        'GOLD_FISH=0' in prepare_rootfs
-        and '[ "$API" -eq 24 ] || [ "$API" -eq 25 ]' in prepare_rootfs
+        'REQUESTED=${3:-0}' in goldfish_rootfs_helper
+        and '[ "$API" -eq 24 ] || [ "$API" -eq 25 ]' in goldfish_rootfs_helper
         and 'qemu.gles=$GOLD_FISH' in prepare_rootfs
-        and "libc++_shared.so" in prepare_rootfs
+        and "libc++_shared.so" in goldfish_rootfs_helper
+        and 'restore_originals' in goldfish_rootfs_helper
     ),
     "APK packages optional host and guest renderer libraries without hard linking": (
         "libguestdroid_goldfish_host.so" in apk_build
