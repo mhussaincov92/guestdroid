@@ -200,47 +200,34 @@ def patch_guest_encoders(gles1: Path, gles2: Path) -> None:
         if count == 0:
             raise SystemExit(f"GLES 1 pointer conversion: expected at least one occurrence of {expression}")
         one = one.replace(expression, "vboOffset")
-    old_index = "            ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"
-    new_index = """            GLuint indexOffset = 0;
-            if (!pointerToProtocolOffset(indices, 0, &indexOffset)) {
-                LOGE("GLES 1 index buffer offset exceeds the 32-bit Goldfish wire format\\n");
-                ctx->setError(GL_INVALID_VALUE);
-                return;
-            }
-            ctx->glDrawElementsOffset(ctx, mode, count, type, indexOffset);"""
-    one = replace_once(one, old_index, new_index,
-                       "validate GLES 1 element-buffer offset before encoding")
-    one = replace_once(
-        one,
-        "    }\n}\n\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
-        "    }\n    return true;\n}\n\nvoid GLEncoder::s_glDrawArrays(void *self, GLenum mode, GLint first, GLsizei count)",
-        "return successful GLES 1 draw preparation",
-    )
-    one = replace_once(one, "    ctx->sendVertexData(first, count);",
-                       "    if (!ctx->sendVertexData(first, count)) return;",
-                       "cancel GLES 1 draw when VBO offset is invalid")
-    one = replace_once(one, "            ctx->sendVertexData(0, count);",
-                       "            if (!ctx->sendVertexData(0, count)) return;",
-                       "cancel GLES 1 indexed draw when VBO offset is invalid")
-    one = replace_once(one, "            ctx->sendVertexData(minIndex, maxIndex - minIndex + 1);",
-                       "            if (!ctx->sendVertexData(minIndex, maxIndex - minIndex + 1)) return;",
-                       "cancel GLES 1 adjusted indexed draw when VBO offset is invalid")
-    gles1.write_text(one, encoding="utf-8")
-
-    two = gles2.read_text(encoding="utf-8")
-    two = replace_once(two, '#include <assert.h>\n',
-                       '#include <assert.h>\n#include <stdint.h>\n',
-                       "include pointer-width types in GLES 2 encoder")
-    old_index = "            ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"
-    new_index = """            const uintptr_t indexOffset = reinterpret_cast<uintptr_t>(indices);
-            if (indexOffset > static_cast<uintptr_t>(UINT32_MAX)) {
+    old_index = """            ctx->sendVertexAttributes(0, count);
+            ctx->m_glBindBuffer_enc(self, GL_ELEMENT_ARRAY_BUFFER, ctx->m_state->currentIndexVbo());
+            ctx->glDrawElementsOffset(ctx, mode, count, type, (GLuint)indices);"""
+    new_index = """            if (!ctx->sendVertexAttributes(0, count)) return;
+            ctx->m_glBindBuffer_enc(self, GL_ELEMENT_ARRAY_BUFFER, ctx->m_state->currentIndexVbo());
+            GLuint indexOffset = 0;
+            if (!pointerToProtocolOffsetGles2(indices, 0, &indexOffset)) {
                 LOGE("GLES 2 index buffer offset exceeds the 32-bit Goldfish wire format\\n");
                 ctx->setError(GL_INVALID_VALUE);
                 return;
             }
-            ctx->glDrawElementsOffset(ctx, mode, count, static_cast<GLuint>(indexOffset));"""
+            ctx->glDrawElementsOffset(ctx, mode, count, type, indexOffset);"""
     two = replace_once(two, old_index, new_index,
                        "validate GLES 2 element-buffer offset before encoding")
+    two = replace_once(two, "    }\\n}\\n\\nvoid GL2Encoder::s_glDrawArrays",
+                       "    }\\n    return true;\\n}\\n\\nvoid GL2Encoder::s_glDrawArrays",
+                       "return successful GLES 2 draw preparation")
+    two = replace_once(two, "    ctx->sendVertexAttributes(first, count);",
+                       "    if (!ctx->sendVertexAttributes(first, count)) return;",
+                       "cancel GLES 2 draw when VBO offset is invalid")
+    two = replace_once(two, "            ctx->sendVertexAttributes(minIndex, maxIndex - minIndex + 1);",
+                       "            if (!ctx->sendVertexAttributes(minIndex, maxIndex - minIndex + 1)) return;",
+                       "cancel GLES 2 adjusted indexed draw when VBO offset is invalid")
+    two = replace_once(two, "    delete str;", "    delete[] str;",
+                       "match allocated GLES2 shader source array deletion")
+    two = replace_once(two, "            char *brace = strrchr(name,'[');",
+                       "            const char *brace = strrchr(name,'[');",
+                       "preserve constness of GLES2 uniform name")
     gles2.write_text(two, encoding="utf-8")
 
 
