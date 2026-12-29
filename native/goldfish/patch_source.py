@@ -13,7 +13,7 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
 
 def patch_client(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    text = replace_once(text, "#define USE_QEMU_PIPE 1", "#define USE_QEMU_PIPE 0",
+    text = replace_once(text, "#define  USE_QEMU_PIPE  1", "#define USE_QEMU_PIPE 0",
                         "select the TCP transport")
     text = replace_once(text, '#include "QemuPipeStream.h"\n', "",
                         "remove the unused QEMU pipe dependency")
