@@ -497,6 +497,162 @@ RenderThread::~RenderThread()
     thread_cpp.write_text(source, encoding="utf-8")
 
 
+def patch_renderer_crop(framebuffer_h: Path, framebuffer_cpp: Path,
+                        colorbuffer_h: Path, colorbuffer_cpp: Path,
+                        render_api_h: Path, render_api_cpp: Path) -> None:
+    h = framebuffer_h.read_text(encoding="utf-8")
+    h = replace_once(h, "    bool repost();",
+                     "    bool repost();\n    void setDisplayCrop(int x, int y, int width, int height);",
+                     "expose framebuffer source crop")
+    h = replace_once(h, "    int m_height;\n",
+                     "    int m_height;\n    int m_cropX;\n    int m_cropY;\n    int m_cropW;\n    int m_cropH;\n",
+                     "store framebuffer crop in source pixels")
+    framebuffer_h.write_text(h, encoding="utf-8")
+
+    source = framebuffer_cpp.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        """    m_width(p_width),
+    m_height(p_height),
+    m_eglDisplay(EGL_NO_DISPLAY),""",
+        """    m_width(p_width),
+    m_height(p_height),
+    m_cropX(0),
+    m_cropY(0),
+    m_cropW(p_width),
+    m_cropH(p_height),
+    m_eglDisplay(EGL_NO_DISPLAY),""",
+        "default framebuffer crop to its complete image",
+    )
+    source = replace_once(source, "ret = (*c).second->post();",
+                          "ret = (*c).second->post(m_cropX, m_cropY, m_cropW, m_cropH);",
+                          "render only the logical display crop")
+    marker = "bool FrameBuffer::repost()\n"
+    crop_method = """void FrameBuffer::setDisplayCrop(int x, int y, int width, int height)
+{
+    m_lock.lock();
+    if (x < 0 || y < 0 || width <= 0 || height <= 0
+            || x >= m_width || y >= m_height) {
+        m_cropX = 0;
+        m_cropY = 0;
+        m_cropW = m_width;
+        m_cropH = m_height;
+    } else {
+        if (width > m_width - x) width = m_width - x;
+        if (height > m_height - y) height = m_height - y;
+        m_cropX = x;
+        m_cropY = y;
+        m_cropW = width;
+        m_cropH = height;
+    }
+    m_lock.unlock();
+    repost();
+}
+
+"""
+    source = replace_once(source, marker, crop_method + marker,
+                          "apply crop and repaint latest guest color buffer")
+    framebuffer_cpp.write_text(source, encoding="utf-8")
+
+    h = colorbuffer_h.read_text(encoding="utf-8")
+    h = replace_once(h, "    bool post();",
+                     "    bool post(int x = 0, int y = 0, int width = 0, int height = 0);",
+                     "accept source crop in ColorBuffer post")
+    h = replace_once(h, "    void drawTexQuad();",
+                     "    void drawTexQuad(int x, int y, int width, int height);",
+                     "draw textured quad from cropped source coordinates")
+    colorbuffer_h.write_text(h, encoding="utf-8")
+
+    source = colorbuffer_cpp.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        """bool ColorBuffer::post()
+{
+    s_gl.glBindTexture(GL_TEXTURE_2D, m_tex);
+    s_gl.glEnable(GL_TEXTURE_2D);
+    s_gl.glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+    drawTexQuad();
+
+    return true;
+}""",
+        """bool ColorBuffer::post(int x, int y, int width, int height)
+{
+    if (x < 0 || y < 0 || x >= static_cast<int>(m_width) || y >= static_cast<int>(m_height)) {
+        x = 0;
+        y = 0;
+        width = static_cast<int>(m_width);
+        height = static_cast<int>(m_height);
+    }
+    if (width <= 0 || width > static_cast<int>(m_width) - x) width = static_cast<int>(m_width) - x;
+    if (height <= 0 || height > static_cast<int>(m_height) - y) height = static_cast<int>(m_height) - y;
+    if (width <= 0 || height <= 0) return false;
+
+    s_gl.glBindTexture(GL_TEXTURE_2D, m_tex);
+    s_gl.glEnable(GL_TEXTURE_2D);
+    s_gl.glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+    drawTexQuad(x, y, width, height);
+
+    return true;
+}""",
+        "render only requested ColorBuffer source rectangle",
+    )
+    source = replace_once(
+        source,
+        """void ColorBuffer::drawTexQuad()
+{
+    GLfloat verts[] = { -1.0f, -1.0f, 0.0f,
+                         -1.0f, +1.0f, 0.0f,
+                         +1.0f, -1.0f, 0.0f,
+                         +1.0f, +1.0f, 0.0f };
+
+    GLfloat tcoords[] = { 0.0f, 1.0f,
+                           0.0f, 0.0f,
+                           1.0f, 1.0f,
+                           1.0f, 0.0f };""",
+        """void ColorBuffer::drawTexQuad(int x, int y, int width, int height)
+{
+    GLfloat verts[] = { -1.0f, -1.0f, 0.0f,
+                         -1.0f, +1.0f, 0.0f,
+                         +1.0f, -1.0f, 0.0f,
+                         +1.0f, +1.0f, 0.0f };
+
+    const GLfloat u0 = static_cast<GLfloat>(x) / static_cast<GLfloat>(m_width);
+    const GLfloat u1 = static_cast<GLfloat>(x + width) / static_cast<GLfloat>(m_width);
+    const GLfloat vTop = 1.0f - static_cast<GLfloat>(y) / static_cast<GLfloat>(m_height);
+    const GLfloat vBottom = 1.0f - static_cast<GLfloat>(y + height) / static_cast<GLfloat>(m_height);
+    GLfloat tcoords[] = { u0, vBottom,
+                           u0, vTop,
+                           u1, vBottom,
+                           u1, vTop };""",
+        "map cropped source pixels to texture coordinates",
+    )
+    colorbuffer_cpp.write_text(source, encoding="utf-8")
+
+    api_h = render_api_h.read_text(encoding="utf-8")
+    api_h = replace_once(api_h, "void setOpenGLDisplayRotation(float zRot);",
+                         "void setOpenGLDisplayRotation(float zRot);\nvoid setOpenGLDisplayCrop(int x, int y, int width, int height);",
+                         "expose logical framebuffer crop in renderer API")
+    render_api_h.write_text(api_h, encoding="utf-8")
+
+    api = render_api_cpp.read_text(encoding="utf-8")
+    api = replace_once(
+        api,
+        "void repaintOpenGLDisplay()\n{",
+        """void setOpenGLDisplayCrop(int x, int y, int width, int height)
+{
+    if (s_renderThread) {
+        FrameBuffer *fb = FrameBuffer::getFB();
+        if (fb) fb->setDisplayCrop(x, y, width, height);
+    }
+}
+
+void repaintOpenGLDisplay()
+{""",
+        "apply requested logical crop through renderer API",
+    )
+    render_api_cpp.write_text(api, encoding="utf-8")
+
+
 def patch_renderer_dispatch(egl: Path, gles1: Path, gles2: Path) -> None:
     e = egl.read_text(encoding="utf-8")
     e = replace_once(e, """#elif defined(__APPLE__)
@@ -785,7 +941,7 @@ def main() -> None:
     patch_renderer_platform_types(
         root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
     patch_renderer_thread_info(renderer / "ThreadInfo.cpp")
-    patch_renderer_dispatch(renderer / "EGLDispatch.cpp", renderer / "GLDispatch.cpp", renderer / "GL2Dispatch.cpp")
+    patch_renderer_crop(\n        renderer / "FrameBuffer.h", renderer / "FrameBuffer.cpp",\n        renderer / "ColorBuffer.h", renderer / "ColorBuffer.cpp",\n        root / "tools/emulator/opengl/host/include/libOpenglRender/render_api.h",\n        renderer / "render_api.cpp",\n    )\n    patch_renderer_dispatch(renderer / "EGLDispatch.cpp", renderer / "GLDispatch.cpp", renderer / "GL2Dispatch.cpp")
     patch_renderer_api(renderer / "render_api.cpp")
     patch_renderer_lifetime(
         renderer / "RenderServer.cpp",
