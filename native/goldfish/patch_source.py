@@ -21,6 +21,12 @@ def patch_emugen(path: Path) -> None:
 
 def patch_client(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
+    text = replace_once(
+        text,
+        'LOGD("HostConnection::get() New Host Connection established %p, tid %d\\n", con, gettid());',
+        'LOGD("HostConnection::get() New Host Connection established %p\\n", con);',
+        "remove Android-only gettid from diagnostic logging",
+    )
     text = replace_once(text, "#define  USE_QEMU_PIPE  1", "#define USE_QEMU_PIPE 0",
                         "select the TCP transport")
     # Keep QemuPipeStream.h included: the constant-false legacy branch still needs its type at compile time.\n
