@@ -392,6 +392,111 @@ typedef ANativeWindow* FBNativeWindowType;
     path.write_text(text, encoding="utf-8")
 
 
+def patch_renderer_lifetime(server_cpp: Path, server_h: Path,
+                            thread_cpp: Path, thread_h: Path) -> None:
+    header = server_h.read_text(encoding="utf-8")
+    header = replace_once(header, "    RenderServer();\n",
+                          "    RenderServer();\n    ~RenderServer();\n",
+                          "declare renderer server resource destructor")
+    server_h.write_text(header, encoding="utf-8")
+
+    source = server_cpp.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        """RenderServer::RenderServer() :
+    m_listenSock(NULL),
+    m_exiting(false)
+{
+}
+""",
+        """RenderServer::RenderServer() :
+    m_listenSock(NULL),
+    m_exiting(false)
+{
+}
+
+RenderServer::~RenderServer()
+{
+    delete m_listenSock;
+    m_listenSock = NULL;
+}
+""",
+        "release listening socket with renderer server",
+    )
+    source = replace_once(
+        source,
+        """        if ((clientFlags & IOSTREAM_CLIENT_EXIT_SERVER) != 0) {
+            m_exiting = true;
+            break;
+        }""",
+        """        if ((clientFlags & IOSTREAM_CLIENT_EXIT_SERVER) != 0) {
+            m_exiting = true;
+            delete stream;
+            break;
+        }""",
+        "release accepted socket for renderer shutdown request",
+    )
+    source = replace_once(
+        source,
+        """        if (!rt) {
+            fprintf(stderr,\"Failed to create RenderThread\\n\");
+            delete stream;
+        }
+
+        if (!rt->start()) {
+            fprintf(stderr,\"Failed to start RenderThread\\n\");
+            delete stream;
+            delete rt;
+        }""",
+        """        if (!rt) {
+            fprintf(stderr,\"Failed to create RenderThread\\n\");
+            delete stream;
+            continue;
+        }
+
+        if (!rt->start()) {
+            fprintf(stderr,\"Failed to start RenderThread\\n\");
+            delete rt;
+            continue;
+        }""",
+        "handle renderer-thread allocation and startup failures safely",
+    )
+    server_cpp.write_text(source, encoding="utf-8")
+
+    header = thread_h.read_text(encoding="utf-8")
+    header = replace_once(header, "    RenderThread();\n",
+                          "    RenderThread();\n    ~RenderThread();\n",
+                          "declare render-thread stream destructor")
+    thread_h.write_text(header, encoding="utf-8")
+
+    source = thread_cpp.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        """RenderThread::RenderThread() :
+    osUtils::Thread(),
+    m_stream(NULL),
+    m_finished(false)
+{
+}
+""",
+        """RenderThread::RenderThread() :
+    osUtils::Thread(),
+    m_stream(NULL),
+    m_finished(false)
+{
+}
+
+RenderThread::~RenderThread()
+{
+    delete m_stream;
+    m_stream = NULL;
+}
+""",
+        "release client stream when render thread is destroyed",
+    )
+    thread_cpp.write_text(source, encoding="utf-8")
+
+
 def patch_renderer_api(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     text = replace_once(text, 'stream->connect("localhost", s_renderPort)',
@@ -626,6 +731,7 @@ def main() -> None:
     patch_renderer_platform_types(root / "tools/emulator/opengl/host/include/libOpenglRender/render_api_platform_types.h")
     patch_renderer_thread_info(root / "tools/emulator/opengl/host/libs/libOpenglRender/ThreadInfo.cpp")
     patch_renderer_api(root / "tools/emulator/opengl/host/libs/libOpenglRender/render_api.cpp")
+    patch_renderer_lifetime(\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.cpp",\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderServer.h",\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.cpp",\n        root / "tools/emulator/opengl/host/libs/libOpenglRender/RenderThread.h",\n    )
     patch_tcp_stream(common / "TcpStream.cpp")
     patch_thread_info(system / "ThreadInfo.h", system / "ThreadInfo.cpp")
     patch_shared_group(common / "GLSharedGroup.h", common / "GLSharedGroup.cpp")
