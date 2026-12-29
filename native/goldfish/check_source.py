@@ -42,6 +42,7 @@ checks = {
     "host renderer uses Android ANativeWindow platform types": "#if defined(__ANDROID__)" in platform_types and "ANativeWindow* FBNativeWindowType" in platform_types,
     "host renderer loads Android public EGL and GLES drivers": '"libEGL.so"' in renderer_egl_dispatch and '"libGLESv1_CM.so"' in renderer_gles1_dispatch and '"libGLESv2.so"' in renderer_gles2_dispatch,
     "host renderer exposes source-pixel crop API": "setOpenGLDisplayCrop(int x, int y, int width, int height)" in render_api_header and "fb->setDisplayCrop(x, y, width, height)" in render_api_source,
+    "renderer rejects hosts without a GLES 2 context": "if (!fb->m_caps.hasGL2)" in framebuffer_source and "GLES 2 host context is unavailable" in framebuffer_source,
     "framebuffer crop defaults to the complete guest panel": "m_cropW(p_width)" in framebuffer_source and "m_cropH(p_height)" in framebuffer_source,
     "framebuffer presents the selected crop": "post(m_cropX, m_cropY, m_cropW, m_cropH)" in framebuffer_source,
     "color buffer draws using cropped texture coordinates": "u0, vBottom" in colorbuffer_source and "u1, vTop" in colorbuffer_source,
