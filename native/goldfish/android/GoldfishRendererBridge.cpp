@@ -162,9 +162,9 @@ extern "C" void guestdroid_goldfish_set_rotation(int rotation) {
     }
 }
 
-extern "C" void guestdroid_goldfish_set_crop(int x, int y, int width, int height) {
+extern "C" int guestdroid_goldfish_set_crop(int x, int y, int width, int height) {
     std::lock_guard<std::mutex> guard(g_mutex);
-    if (!g_server_ready) return;
+    if (!g_server_ready) return 1;
 
     g_crop_x = x;
     g_crop_y = y;
@@ -175,8 +175,9 @@ extern "C" void guestdroid_goldfish_set_crop(int x, int y, int width, int height
 
     if (g_surface_attached) {
         detach_subwindow_locked(false);
-        attach_subwindow_locked();
+        return attach_subwindow_locked() ? 1 : 0;
     }
+    return 1;
 }
 
 extern "C" int guestdroid_goldfish_stop(void) {
