@@ -178,7 +178,7 @@ def patch_thread_info(header: Path, source: Path) -> None:
 """
     s = replace_once(s, obsolete_destructor, "", "remove obsolete cutils TLS destructor")
     function_start = s.index("thread_store_t s_tls = THREAD_STORE_INITIALIZER;")
-    function_end = s.index("\\n}", s.index("EGLThreadInfo *slow_getEGLThreadInfo()", function_start)) + 2
+    function_end = s.index("\n}", s.index("EGLThreadInfo *slow_getEGLThreadInfo()", function_start)) + 2
     s = s[:function_start] + """EGLThreadInfo *slow_getEGLThreadInfo()
 {
     // NDK-safe thread-local storage. EGLThreadInfo releases its HostConnection
