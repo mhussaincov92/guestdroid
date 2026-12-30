@@ -24,6 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class GuestService extends Service {
     static final String ACTION_START = "io.github.aaron_gh.guestdroid.action.START";
     static final String ACTION_STOP = "io.github.aaron_gh.guestdroid.action.STOP";
+    static final String ACTION_COMPATIBILITY_SMOKE = "io.github.aaron_gh.guestdroid.action.FOREGROUND_SERVICE_SMOKE";
     private static final String TAG = "GuestDroid";
     private static final String CHANNEL = "guest";
 
@@ -127,14 +128,38 @@ public class GuestService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        // The guest's audio input: recording from the background needs the microphone type.
-        int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        if (ACTION_COMPATIBILITY_SMOKE.equals(action)) {
+            if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+                return START_NOT_STICKY;
+            }
+            // Exercise the exact foreground-service type used by normal guest startup,
+            // but do not start a guest process or touch any installed guest image.
+            int type = foregroundServiceType();
+            try {
+                startForeground(1, notification(), type);
+                Log.i(TAG, "FGS_COMPATIBILITY_START=PASS api=" + android.os.Build.VERSION.SDK_INT + " type=" + type);
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf(startId);
+                Log.i(TAG, "FGS_COMPATIBILITY_STOP=PASS");
+            } catch (RuntimeException e) {
+                Log.e(TAG, "FGS_COMPATIBILITY=FAIL api=" + android.os.Build.VERSION.SDK_INT + " type=" + type, e);
+                throw e;
+            }
+            return START_NOT_STICKY;
         }
-        startForeground(1, notification(), type);
+        // The guest's audio input: recording from the background needs the microphone type.
+        startForeground(1, notification(), foregroundServiceType());
         if (process == null && (starter == null || !starter.isAlive())) startGuest();
         return START_NOT_STICKY;
+    }
+
+    private int foregroundServiceType() {
+        int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        }
+        return type;
     }
 
     @Override
