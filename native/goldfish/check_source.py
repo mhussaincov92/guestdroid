@@ -14,6 +14,7 @@ prepare_rootfs = (repo_root / "tools/prepare-rootfs.sh").read_text()
 goldfish_rootfs_helper = (repo_root / "tools/configure-goldfish-rootfs.sh").read_text()
 apk_build = (repo_root / "tools/build-apk.sh").read_text()
 emulator_smoke = (repo_root / "tests/run-goldfish-emulator-smoke.sh").read_text()
+android_host_compat_smoke = (repo_root / "tests/run-android-host-compat-smoke.sh").read_text()
 emulator_workflow = (repo_root / ".github/workflows/android-build.yml").read_text()
 main_activity = (repo_root / "app/java/io/github/aaron_gh/guestdroid/MainActivity.java").read_text()
 compatibility_doc = (repo_root / "docs/ANDROID_COMPATIBILITY.md").read_text()
@@ -95,6 +96,20 @@ checks = {
         and "api-level: 35" in emulator_workflow
         and "arch: x86_64" in emulator_workflow
         and "-gpu host" in emulator_workflow
+    ),
+    "minimum API 31 emulator verifies the real foreground service without booting a guest": (
+        "api-level: 31" in emulator_workflow
+        and "EXPECTED_EMULATOR_API: '31'" in emulator_workflow
+        and "tests/run-android-host-compat-smoke.sh" in emulator_workflow
+        and "ACTION_COMPATIBILITY_SMOKE" in android_host_compat_smoke
+        and "FGS_COMPATIBILITY_START=PASS" in android_host_compat_smoke
+        and "FGS_COMPATIBILITY_STOP=PASS" in android_host_compat_smoke
+        and "am force-stop" in android_host_compat_smoke
+        and "gd-run.sh" not in android_host_compat_smoke
+    ),
+    "emulator tests continue independently after either emulator smoke failure": (
+        "always() && steps.verify-apk.outcome == 'success'" in emulator_workflow
+        and emulator_workflow.count("always() && steps.verify-apk.outcome == 'success'") == 2
     ),
     "software presenter dynamically loads the optional Goldfish renderer": (
         'dlopen("libguestdroid_goldfish_host.so", RTLD_NOW | RTLD_LOCAL)' in gdhost

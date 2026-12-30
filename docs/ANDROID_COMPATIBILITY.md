@@ -19,12 +19,11 @@ The declared minimum is therefore Android 12. This is the app's intended install
 
 ### Current CI coverage
 
-The Android Emulator smoke test currently runs one host image:
+The Android Emulator CI currently uses two host images:
 
-- Android **API 35** (Android 15).
-- x86_64 Google APIs emulator.
-- Host-GPU graphics mode (the previous SwiftShader lane booted and installed the app but did not expose the EGL/GLES image extensions required by the Goldfish server).
-- ARM64 GuestDroid APK loaded through the emulator's ARM64 native bridge.
+- Android **API 31** (Android 12): minimum-version foreground-service start/stop test using the real GuestService flags. This lane installs and launches GuestDroid, promotes GuestService to the foreground, verifies the start/stop markers, and stops the app. It does not start or change any guest image.
+- Android **API 35** (Android 15): Goldfish renderer and native-window lifecycle test using host-GPU graphics mode (the earlier SwiftShader lane booted and installed the app but did not expose the EGL/GLES image extensions required by the Goldfish server).
+- Both use an x86_64 Google APIs emulator and the ARM64 GuestDroid APK through the emulator's ARM64 native bridge.
 
 The SwiftShader attempt reached GuestDroid's renderer and reported GL_OES_EGL_image=0 and EGL_KHR_gl_texture_2D_image=0 from the EGL interface visible to the app. CI is now trying the emulator's host-GPU backend rather than weakening the renderer's extension checks. This still does not establish compatibility with all host API levels or with real manufacturer GPU drivers.
 
@@ -45,7 +44,7 @@ Once the API 35 Goldfish renderer startup smoke test passes, extend the same smo
 
 Keep the same ARM64 app package and x86_64 emulator/native-bridge arrangement for each lane. The purpose is to catch Android framework, linker, EGL and ANativeWindow differences without repeatedly installing test builds on a physical phone.
 
-The matrix is a planned improvement; the current workflow still tests API 35 only. A passing SwiftShader lane is not a substitute for testing an OEM GPU driver.
+The API 31 service-only lane and API 35 graphics lane are now in CI. API 34, 36 and 37 remain planned extensions. Passing emulator lanes do not substitute for testing an OEM GPU driver.
 
 ## Guest Android: the system image inside GuestDroid
 

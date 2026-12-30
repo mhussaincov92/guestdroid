@@ -114,6 +114,7 @@ jobs:
           fi
 
       - name: Verify APK and inspect package
+        id: verify-apk
         run: |
           if [ "$GUESTDROID_SIGNING_ENABLED" = "true" ]; then
             test -s build/guestdroid.apk
@@ -134,7 +135,22 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Check minimum host Android API 31 foreground-service compatibility
+        if: ${{ always() && steps.verify-apk.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        env:
+          EXPECTED_EMULATOR_API: '31'
+        with:
+          api-level: 31
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader
+          disable-animations: true
+          script: sh tests/run-android-host-compat-smoke.sh "$(test -s build/guestdroid.apk && echo build/guestdroid.apk || echo build/guestdroid-unsigned.apk)"
+
       - name: Exercise Goldfish host renderer in Android Emulator
+        if: ${{ always() && steps.verify-apk.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 35
