@@ -67,7 +67,8 @@ checks = {
     "host and guest Android compatibility is documented separately": (
         "Host Android" in compatibility_doc and "Guest Android" in compatibility_doc
         and "Minimum host API: **31 (Android 12)**" in compatibility_doc
-        and "API 24 (API 25)" not in compatibility_doc
+        and "API 24: eligible guest image install and restore" in compatibility_doc
+        and "API 25: eligible guest image install and incomplete-package rollback" in compatibility_doc
     ),
     "planned host emulator matrix covers the minimum and modern Android releases": all(
         f"| {api} |" in compatibility_doc for api in (31, 34, 36, 37)
