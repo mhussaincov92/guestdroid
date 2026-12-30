@@ -537,123 +537,57 @@ def patch_renderer_require_gles2(path: Path) -> None:
 
 def patch_renderer_framebuffer_diagnostics(path: Path) -> None:
     """Make every early EGL/framebuffer failure visible in Android logcat."""
-    text = path.read_text(encoding="utf-8")
+    source = path.read_text(encoding="utf-8")
     replacements = [
-        (
-            """    surface = s_egl.eglCreatePbufferSurface(p_dpy, config, pbufAttribs);
-    if (surface == EGL_NO_SURFACE) {""",
-            """    surface = s_egl.eglCreatePbufferSurface(p_dpy, config, pbufAttribs);
-    if (surface == EGL_NO_SURFACE) {
-        LOGE("Goldfish GLES2 probe: eglCreatePbufferSurface failed (EGL error 0x%x)", s_egl.eglGetError());""",
-            "log GLES 2 probe pbuffer failures",
-        ),
-        (
-            """    if (ctx == EGL_NO_CONTEXT) {""",
-            """    if (ctx == EGL_NO_CONTEXT) {
-        LOGE("Goldfish GLES2 probe: eglCreateContext failed (EGL error 0x%x)", s_egl.eglGetError());""",
-            "log GLES 2 probe context failures",
-        ),
-        (
-            """    if (!s_egl.eglMakeCurrent(p_dpy, surface, surface, ctx)) {""",
-            """    if (!s_egl.eglMakeCurrent(p_dpy, surface, surface, ctx)) {
-        LOGE("Goldfish GLES2 probe: eglMakeCurrent failed (EGL error 0x%x)", s_egl.eglGetError());""",
-            "log GLES 2 probe current-context failures",
-        ),
-        (
-            """        if (!gl2Extensions) {
-            // Could not create GLES2 context - drop GL2 capability""",
-            """        if (!gl2Extensions) {
-            LOGE("Goldfish framebuffer init: GLES 2 probe returned no extension string");
-            // Could not create GLES2 context - drop GL2 capability""",
-            "log missing GLES 2 probe results",
-        ),
-        (
-            """    if (fb->m_eglDisplay == EGL_NO_DISPLAY) {
-        ERR("Failed to Initialize backend EGL display\\n");""",
-            """    if (fb->m_eglDisplay == EGL_NO_DISPLAY) {
-        LOGE("Goldfish framebuffer init: eglGetDisplay returned EGL_NO_DISPLAY (EGL error 0x%x)", s_egl.eglGetError());
-        ERR("Failed to Initialize backend EGL display\\n");""",
-            "log EGL display acquisition failures",
-        ),
-        (
-            """    if (!s_egl.eglInitialize(fb->m_eglDisplay, &fb->m_caps.eglMajor, &fb->m_caps.eglMinor)) {
-        ERR("Failed to eglInitialize\\n");""",
-            """    if (!s_egl.eglInitialize(fb->m_eglDisplay, &fb->m_caps.eglMajor, &fb->m_caps.eglMinor)) {
-        LOGE("Goldfish framebuffer init: eglInitialize failed (EGL error 0x%x)", s_egl.eglGetError());
-        ERR("Failed to eglInitialize\\n");""",
-            "log EGL initialisation failures",
-        ),
-        (
-            """    if (!s_egl.eglChooseConfig(fb->m_eglDisplay, configAttribs,
-            &fb->m_eglConfig, 1, &n)) {
-        ERR("Failed on eglChooseConfig\\n");""",
-            """    if (!s_egl.eglChooseConfig(fb->m_eglDisplay, configAttribs,
-            &fb->m_eglConfig, 1, &n) || n <= 0) {
-        LOGE("Goldfish framebuffer init: no compatible EGLConfig (count=%d, EGL error 0x%x)", n, s_egl.eglGetError());
-        ERR("Failed on eglChooseConfig\\n");""",
-            "reject and log empty EGL config results",
-        ),
-        (
-            """    if (fb->m_eglContext == EGL_NO_CONTEXT) {
-        printf("Failed to create Context 0x%x\\n", s_egl.eglGetError());""",
-            """    if (fb->m_eglContext == EGL_NO_CONTEXT) {
-        LOGE("Goldfish framebuffer init: GLES 1 eglCreateContext failed (EGL error 0x%x)", s_egl.eglGetError());
-        printf("Failed to create Context 0x%x\\n", s_egl.eglGetError());""",
-            "log GLES 1 context failures",
-        ),
-        (
-            """    if (fb->m_pbufContext == EGL_NO_CONTEXT) {
-        printf("Failed to create Pbuffer Context 0x%x\\n", s_egl.eglGetError());""",
-            """    if (fb->m_pbufContext == EGL_NO_CONTEXT) {
-        LOGE("Goldfish framebuffer init: shared pbuffer context creation failed (EGL error 0x%x)", s_egl.eglGetError());
-        printf("Failed to create Pbuffer Context 0x%x\\n", s_egl.eglGetError());""",
-            "log shared pbuffer context failures",
-        ),
-        (
-            """    if (fb->m_pbufSurface == EGL_NO_SURFACE) {
-        printf("Failed to create pbuf surface for FB 0x%x\\n", s_egl.eglGetError());""",
-            """    if (fb->m_pbufSurface == EGL_NO_SURFACE) {
-        LOGE("Goldfish framebuffer init: main pbuffer surface creation failed (EGL error 0x%x)", s_egl.eglGetError());
-        printf("Failed to create pbuf surface for FB 0x%x\\n", s_egl.eglGetError());""",
-            "log main pbuffer surface failures",
-        ),
-        (
-            """    if (!fb->bind_locked()) {
-        ERR("Failed to make current\\n");""",
-            """    if (!fb->bind_locked()) {
-        LOGE("Goldfish framebuffer init: making the GLES 1 pbuffer context current failed (EGL error 0x%x)", s_egl.eglGetError());
-        ERR("Failed to make current\\n");""",
-            "log pbuffer make-current failures",
-        ),
-        (
-            """    if (!fb->m_caps.has_eglimage_texture_2d) {
-        ERR("Failed: Missing egl_image related extension(s)\\n");""",
-            """    if (!fb->m_caps.has_eglimage_texture_2d) {
-        LOGE("Goldfish framebuffer init: required image extensions missing (GLES1/GLES2 GL_OES_EGL_image=%d, EGL_KHR_gl_texture_2D_image=%d)",
-             has_gl_oes_image ? 1 : 0, fb->m_caps.has_eglimage_texture_2d ? 1 : 0);
-        ERR("Failed: Missing egl_image related extension(s)\\n");""",
-            "log missing EGL image extensions",
-        ),
-        (
-            """    if (configStatus == INIT_CONFIG_FAILED) {
-        ERR("Failed: Initialize set of configs\\n");""",
-            """    if (configStatus == INIT_CONFIG_FAILED) {
-        LOGE("Goldfish framebuffer init: FBConfig::initConfigList failed");
-        ERR("Failed: Initialize set of configs\\n");""",
-            "log framebuffer config enumeration failures",
-        ),
-        (
-            """    if (nGLConfigs == 0) {
-        delete fb;""",
-            """    if (nGLConfigs == 0) {
-        LOGE("Goldfish framebuffer init: EGL supplied no GLES 1 renderable configs");
-        delete fb;""",
-            "log missing GLES 1 configs",
-        ),
+        ("if (surface == EGL_NO_SURFACE) {",
+         "if (surface == EGL_NO_SURFACE) {\n        LOGE(\"Goldfish GLES2 probe: pbuffer creation failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log GLES 2 probe pbuffer failures"),
+        ("if (ctx == EGL_NO_CONTEXT) {",
+         "if (ctx == EGL_NO_CONTEXT) {\n        LOGE(\"Goldfish GLES2 probe: context creation failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log GLES 2 probe context failures"),
+        ("if (!s_egl.eglMakeCurrent(p_dpy, surface, surface, ctx)) {",
+         "if (!s_egl.eglMakeCurrent(p_dpy, surface, surface, ctx)) {\n        LOGE(\"Goldfish GLES2 probe: eglMakeCurrent failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log GLES 2 probe current-context failures"),
+        ("if (!gl2Extensions) {",
+         "if (!gl2Extensions) {\n            LOGE(\"Goldfish framebuffer init: GLES 2 probe returned no extension string\");",
+         "log missing GLES 2 probe results"),
+        ("if (fb->m_eglDisplay == EGL_NO_DISPLAY) {",
+         "if (fb->m_eglDisplay == EGL_NO_DISPLAY) {\n        LOGE(\"Goldfish framebuffer init: eglGetDisplay returned EGL_NO_DISPLAY (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log EGL display acquisition failures"),
+        ("if (!s_egl.eglInitialize(fb->m_eglDisplay, &fb->m_caps.eglMajor, &fb->m_caps.eglMinor)) {",
+         "if (!s_egl.eglInitialize(fb->m_eglDisplay, &fb->m_caps.eglMajor, &fb->m_caps.eglMinor)) {\n        LOGE(\"Goldfish framebuffer init: eglInitialize failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log EGL initialisation failures"),
+        ("&fb->m_eglConfig, 1, &n)) {",
+         "&fb->m_eglConfig, 1, &n) || n <= 0) {",
+         "reject empty EGL config results"),
+        ('ERR("Failed on eglChooseConfig\\n");',
+         'LOGE("Goldfish framebuffer init: no compatible EGLConfig (count=%d, EGL error 0x%x)", n, s_egl.eglGetError());\n        ERR("Failed on eglChooseConfig\\n");',
+         "log EGL config selection failures"),
+        ("if (fb->m_eglContext == EGL_NO_CONTEXT) {",
+         "if (fb->m_eglContext == EGL_NO_CONTEXT) {\n        LOGE(\"Goldfish framebuffer init: GLES 1 context creation failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log GLES 1 context failures"),
+        ("if (fb->m_pbufContext == EGL_NO_CONTEXT) {",
+         "if (fb->m_pbufContext == EGL_NO_CONTEXT) {\n        LOGE(\"Goldfish framebuffer init: shared pbuffer context creation failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log shared pbuffer context failures"),
+        ("if (fb->m_pbufSurface == EGL_NO_SURFACE) {",
+         "if (fb->m_pbufSurface == EGL_NO_SURFACE) {\n        LOGE(\"Goldfish framebuffer init: main pbuffer surface creation failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log main pbuffer surface failures"),
+        ("if (!fb->bind_locked()) {",
+         "if (!fb->bind_locked()) {\n        LOGE(\"Goldfish framebuffer init: GLES 1 pbuffer make-current failed (EGL error 0x%x)\", s_egl.eglGetError());",
+         "log pbuffer make-current failures"),
+        ("if (!fb->m_caps.has_eglimage_texture_2d) {",
+         "if (!fb->m_caps.has_eglimage_texture_2d) {\n        LOGE(\"Goldfish framebuffer init: required EGL/GLES image extensions missing (combined GL_OES_EGL_image=%d, EGL_KHR_gl_texture_2D_image=%d)\", has_gl_oes_image ? 1 : 0, fb->m_caps.has_eglimage_texture_2d ? 1 : 0);",
+         "log missing EGL image extensions"),
+        ("if (configStatus == INIT_CONFIG_FAILED) {",
+         "if (configStatus == INIT_CONFIG_FAILED) {\n        LOGE(\"Goldfish framebuffer init: FBConfig::initConfigList failed\");",
+         "log framebuffer config enumeration failures"),
+        ("if (nGLConfigs == 0) {",
+         "if (nGLConfigs == 0) {\n        LOGE(\"Goldfish framebuffer init: EGL supplied no GLES 1 renderable configs\");",
+         "log missing GLES 1 configs"),
     ]
     for old, new, label in replacements:
-        text = replace_once(text, old, new, label)
-    path.write_text(text, encoding="utf-8")
+        source = replace_once(source, old, new, label)
+    path.write_text(source, encoding="utf-8")
 
 def patch_renderer_crop(framebuffer_h: Path, framebuffer_cpp: Path,
                         colorbuffer_h: Path, colorbuffer_cpp: Path,
