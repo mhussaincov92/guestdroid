@@ -1,0 +1,63 @@
+# Android compatibility and test coverage
+
+GuestDroid has two Android versions to keep separate:
+
+- **Host Android** is the Android installation running the GuestDroid app on a phone.
+- **Guest Android** is the Android system image running inside GuestDroid.
+
+Their compatibility limits are different. Passing a host emulator test does not mean every guest Android release has the same graphics support.
+
+## Host Android: the phone running GuestDroid
+
+The app manifest currently declares:
+
+- Minimum host API: **31 (Android 12)**.
+- Target API: **35 (Android 15)**.
+- The native ARM64 libraries are built against Android NDK API 31.
+
+The declared minimum is therefore Android 12. This is the app's intended installation floor; it does not mean every OEM device from API 31 upward has already been tested.
+
+### Current CI coverage
+
+The Android Emulator smoke test currently runs one host image:
+
+- Android **API 35** (Android 15).
+- x86_64 Google APIs emulator.
+- SwiftShader graphics.
+- ARM64 GuestDroid APK loaded through the emulator's ARM64 native bridge.
+
+This verifies the app and native library on that emulator configuration. It does not yet establish compatibility with all host API levels or with real manufacturer GPU drivers.
+
+### Recommended host emulator matrix
+
+Once the API 35 Goldfish renderer startup smoke test passes, extend the same smoke test across:
+
+| Host API | Android version | Why it belongs |
+| --- | --- | --- |
+| 31 | Android 12 | Minimum version declared by the app |
+| 34 | Android 14 | Earlier supported platform checkpoint |
+| 36 | Android 16 | Matches the Android generation on the Moto G55 |
+| 37 | Android 17 | Current major Android release |
+
+Keep the same ARM64 app package and x86_64 emulator/native-bridge arrangement for each lane. The purpose is to catch Android framework, linker, EGL and ANativeWindow differences without repeatedly installing test builds on a physical phone.
+
+The matrix is a planned improvement; the current workflow still tests API 35 only. A passing SwiftShader lane is not a substitute for testing an OEM GPU driver.
+
+## Guest Android: the system image inside GuestDroid
+
+The experimental Goldfish guest encoder installation is deliberately limited to **64-bit Android 7.0 (API 24) and Android 7.1 (API 25)**.
+
+The rootfs installer checks the guest API level and requires all matching ARM64 encoder libraries before it changes anything. Unsupported guest versions do not receive these Android 7 libraries. The original guest files are restored when Goldfish is disabled or the guest version is unsupported.
+
+Other guest Android releases keep their existing graphics path. In particular, this change must not copy Android 7 Goldfish libraries into Android 8 or later guest images.
+
+The rootfs regression tests should continue to cover:
+- API 24: eligible guest image install and restore.
+- API 25: eligible guest image install and incomplete-package rollback.
+- A newer API such as 29: unsupported image leaves the original files alone.
+
+## What the emulator cannot prove
+
+The current CI emulator uses SwiftShader, which is a software graphics implementation. It can test the EGL/GLES API path and renderer lifecycle, but it cannot reproduce a phone manufacturer's exact GPU driver, buffer handling or display hardware.
+
+Physical-device validation remains a final acceptance stage only, after the emulator can start the renderer and a real guest sends a GLES draw that is displayed. Until then the Goldfish option remains off by default and the ordinary software presenter remains the fallback.
