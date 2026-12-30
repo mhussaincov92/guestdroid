@@ -548,14 +548,8 @@ def patch_renderer_framebuffer_diagnostics(path: Path) -> None:
             "log GLES 2 probe pbuffer failures",
         ),
         (
-            """    EGLContext ctx = s_egl.eglCreateContext(p_dpy, config,
-            EGL_NO_CONTEXT,
-            gl2ContextAttribs);
-    if (ctx == EGL_NO_CONTEXT) {""",
-            """    EGLContext ctx = s_egl.eglCreateContext(p_dpy, config,
-            EGL_NO_CONTEXT,
-            gl2ContextAttribs);
-    if (ctx == EGL_NO_CONTEXT) {
+            """    if (ctx == EGL_NO_CONTEXT) {""",
+            """    if (ctx == EGL_NO_CONTEXT) {
         LOGE("Goldfish GLES2 probe: eglCreateContext failed (EGL error 0x%x)", s_egl.eglGetError());""",
             "log GLES 2 probe context failures",
         ),
