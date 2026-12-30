@@ -16,6 +16,7 @@ apk_build = (repo_root / "tools/build-apk.sh").read_text()
 emulator_smoke = (repo_root / "tests/run-goldfish-emulator-smoke.sh").read_text()
 emulator_workflow = (repo_root / ".github/workflows/android-build.yml").read_text()
 main_activity = (repo_root / "app/java/io/github/aaron_gh/guestdroid/MainActivity.java").read_text()
+compatibility_doc = (repo_root / "docs/ANDROID_COMPATIBILITY.md").read_text()
 guest_codec_build = (repo_root / "native/goldfish/build-codecs.sh").read_text()
 host_renderer_build = (repo_root / "native/goldfish/build-host-renderer.sh").read_text()
 goldfish_bridge = (repo_root / "native/goldfish/android/GoldfishRendererBridge.cpp").read_text()
@@ -62,6 +63,17 @@ checks = {
         and "STOP=PASS" in emulator_smoke
         and "GuestView ANativeWindow attached" in emulator_smoke
         and "Renderer shutdown completed" in emulator_smoke
+    ),
+    "host and guest Android compatibility is documented separately": (
+        "Host Android" in compatibility_doc and "Guest Android" in compatibility_doc
+        and "Minimum host API: **31 (Android 12)**" in compatibility_doc
+        and "API 24 (API 25)" not in compatibility_doc
+    ),
+    "planned host emulator matrix covers the minimum and modern Android releases": all(
+        f"| {api} |" in compatibility_doc for api in (31, 34, 36, 37)
+    ),
+    "Goldfish guest library injection is documented as Android 7-only": (
+        "64-bit Android 7.0 (API 24) and Android 7.1 (API 25)" in compatibility_doc
     ),
     "CI runs the ARM64 package on an API 35 x86_64 emulator": (
         "reactivecircus/android-emulator-runner@v2.38.0" in emulator_workflow
