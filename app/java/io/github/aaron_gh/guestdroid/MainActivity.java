@@ -134,6 +134,12 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
             guest.requestLayout();
             guest.post(() -> runGoldfishEmulatorSmokeTest(40));
         }
+        // Debuggable builds: check foreground-service type support without starting or modifying a guest.
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && GuestService.ACTION_COMPATIBILITY_SMOKE.equals(intent.getAction())) {
+            startForegroundService(new Intent(this, GuestService.class)
+                    .setAction(GuestService.ACTION_COMPATIBILITY_SMOKE));
+        }
         if (ACTION_MENU.equals(intent.getAction())) guest.post(this::showGuestMenu);
         // Debuggable builds: "... action.FOLD --ei state 1|2 [--es bounds l,t,r,b]" stands in for the
         // window extensions' folding feature (testing).
