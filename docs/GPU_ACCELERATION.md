@@ -186,3 +186,16 @@ The full host renderer and matched codec build have passed their dedicated CI st
 
 **Next acceptance gates:** complete the automatic APK build; verify ELF dependencies and package contents; test on an Android 7/7.1 64-bit guest with TalkBack enabled; confirm the guest connects over loopback and displays a known GLES clear/draw; then test Surface recreation, fold/crop changes, rotation, stop/restart, memory and thermal behaviour. Any failure must return to the existing software presenter without damaging the guest image.
 
+
+
+## Android Emulator host-renderer smoke test (30 December 2026)
+
+The automatic Android build workflow now also boots a disposable API 35 Google APIs x86_64 emulator with SwiftShader rendering. The test installs the existing ARM64 GuestDroid APK using the emulator's ARM native-translation support, launches a debug-only test intent, makes the normal `GuestView` Surface available, and calls the same JNI entry point used by the experimental Goldfish setting.
+
+The smoke test passes only when the Android host renderer starts, attaches its `ANativeWindow`, and then reports a completed shutdown. It uses no guest root filesystem and changes no guest data. The emulator's data is disposable and separate from any physical phone.
+
+**What this proves:** the ARM64 app can run in the CI emulator, Android EGL/GLES can initialise the in-process Goldfish host renderer, the real GuestView surface can be attached, and the host lifecycle can stop cleanly.
+
+**What this does not yet prove:** no guest GLES client has connected, no Goldfish draw command has been sent, and no guest-produced frame has been confirmed. SwiftShader is a software renderer, so this is a protocol/host-integration test, not a benchmark of the Moto's PowerVR hardware.
+
+The Moto G55 remains reserved for the final acceptance stage after the emulator path is stable. No repeated wipe/reinstall cycle is part of this development workflow.
