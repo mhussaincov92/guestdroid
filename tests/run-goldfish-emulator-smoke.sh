@@ -8,6 +8,24 @@ package=io.github.aaron_gh.guestdroid
 action="$package.action.GOLDFISH_SMOKE"
 
 [ -s "$apk" ] || { echo "GuestDroid emulator test APK is missing: $apk" >&2; exit 1; }
+
+# The normal CI build intentionally remains unsigned without a persistent project key.
+# Android requires signed packages, so sign only a disposable copy for this emulator run.
+apksigner="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0/apksigner"
+if ! "$apksigner" verify "$apk" >/dev/null 2>&1; then
+    temp_dir=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
+    test_keystore="$temp_dir/guestdroid-emulator-test.jks"
+    test_apk="$temp_dir/guestdroid-emulator-test.apk"
+    rm -f "$test_keystore" "$test_apk"
+    keytool -genkeypair -noprompt -keystore "$test_keystore" -storetype JKS \
+        -storepass guestdroid-test -keypass guestdroid-test -alias guestdroid-test \
+        -dname "CN=GuestDroid Emulator Test Only" -keyalg RSA -keysize 2048 -validity 1
+    "$apksigner" sign --ks "$test_keystore" --ks-pass pass:guestdroid-test \
+        --key-pass pass:guestdroid-test --out "$test_apk" "$apk"
+    apk="$test_apk"
+    echo "Created a temporary emulator-only signed copy; the unsigned build output is unchanged."
+fi
+
 adb wait-for-device
 
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
