@@ -122,6 +122,14 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
             getSystemService(android.content.ClipboardManager.class)
                     .setPrimaryClip(android.content.ClipData.newPlainText("test", intent.getStringExtra("text")));
         }
+        // Debuggable builds only: initialise the real Goldfish host renderer against the
+        // current GuestView Surface, then shut it down. This lets CI exercise Android EGL and
+        // ANativeWindow without installing or booting a guest root filesystem.
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && "io.github.aaron_gh.guestdroid.action.GOLDFISH_SMOKE".equals(intent.getAction())) {
+            guest.setVisibility(android.view.View.VISIBLE);
+            guest.post(() -> runGoldfishEmulatorSmokeTest(40));
+        }
         if (ACTION_MENU.equals(intent.getAction())) guest.post(this::showGuestMenu);
         // Debuggable builds: "... action.FOLD --ei state 1|2 [--es bounds l,t,r,b]" stands in for the
         // window extensions' folding feature (testing).
@@ -156,6 +164,28 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
                 && GuestService.state() != GuestService.State.RUNNING && GuestService.state() != GuestService.State.STARTING) {
             toggleGuest();
         }
+    }
+
+    /** Emulator-only host renderer lifecycle check; does not start or modify a guest. */
+    private void runGoldfishEmulatorSmokeTest(int attemptsRemaining) {
+        android.view.Surface surface = guest.getHolder().getSurface();
+        if (surface == null || !surface.isValid()) {
+            if (attemptsRemaining <= 0) {
+                android.util.Log.e("GuestDroidGoldfishSmoke", "RESULT=FAIL_SURFACE_NOT_READY");
+                return;
+            }
+            guest.postDelayed(() -> runGoldfishEmulatorSmokeTest(attemptsRemaining - 1), 100);
+            return;
+        }
+
+        boolean started = Native.configureGoldfishRenderer(true, 640, 480);
+        android.util.Log.i("GuestDroidGoldfishSmoke", "RESULT=" + (started ? "PASS_ATTACH" : "FAIL_ATTACH"));
+        if (!started) return;
+
+        guest.postDelayed(() -> {
+            boolean stopped = Native.configureGoldfishRenderer(false, 0, 0);
+            android.util.Log.i("GuestDroidGoldfishSmoke", "STOP=" + (stopped ? "PASS" : "FAIL"));
+        }, 1500);
     }
 
     private int hostRotation = -1;
