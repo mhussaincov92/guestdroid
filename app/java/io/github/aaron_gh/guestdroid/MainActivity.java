@@ -15,6 +15,8 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
     private Button toggle;
     private LinearLayout bar, limitBar;
     private GuestView guest;
+    // Keeps the debug-only emulator SurfaceView alive while no guest process is running.
+    private boolean goldfishSmokeTest;
     static final String ACTION_MENU = "io.github.aaron_gh.guestdroid.action.MENU";
 
     @Override
@@ -127,7 +129,9 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
         // ANativeWindow without installing or booting a guest root filesystem.
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 && "io.github.aaron_gh.guestdroid.action.GOLDFISH_SMOKE".equals(intent.getAction())) {
+            goldfishSmokeTest = true;
             guest.setVisibility(android.view.View.VISIBLE);
+            guest.requestLayout();
             guest.post(() -> runGoldfishEmulatorSmokeTest(40));
         }
         if (ACTION_MENU.equals(intent.getAction())) guest.post(this::showGuestMenu);
@@ -171,7 +175,12 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
         android.view.Surface surface = guest.getHolder().getSurface();
         if (surface == null || !surface.isValid()) {
             if (attemptsRemaining <= 0) {
-                android.util.Log.e("GuestDroidGoldfishSmoke", "RESULT=FAIL_SURFACE_NOT_READY");
+                android.util.Log.e("GuestDroidGoldfishSmoke", "RESULT=FAIL_SURFACE_NOT_READY"
+                        + " attached=" + guest.isAttachedToWindow()
+                        + " visibility=" + guest.getVisibility()
+                        + " size=" + guest.getWidth() + "x" + guest.getHeight()
+                        + " surfaceValid=" + (surface != null && surface.isValid()));
+                finishGoldfishEmulatorSmokeTest();
                 return;
             }
             guest.postDelayed(() -> runGoldfishEmulatorSmokeTest(attemptsRemaining - 1), 100);
@@ -180,12 +189,21 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
 
         boolean started = Native.configureGoldfishRenderer(true, 640, 480);
         android.util.Log.i("GuestDroidGoldfishSmoke", "RESULT=" + (started ? "PASS_ATTACH" : "FAIL_ATTACH"));
-        if (!started) return;
+        if (!started) {
+            finishGoldfishEmulatorSmokeTest();
+            return;
+        }
 
         guest.postDelayed(() -> {
             boolean stopped = Native.configureGoldfishRenderer(false, 0, 0);
             android.util.Log.i("GuestDroidGoldfishSmoke", "STOP=" + (stopped ? "PASS" : "FAIL"));
+            finishGoldfishEmulatorSmokeTest();
         }, 1500);
+    }
+
+    private void finishGoldfishEmulatorSmokeTest() {
+        goldfishSmokeTest = false;
+        onStateChanged(GuestService.state());
     }
 
     private int hostRotation = -1;
@@ -351,7 +369,7 @@ public class MainActivity extends Activity implements GuestService.Listener, Pro
         toggle.setText(on ? R.string.stop_guest : R.string.start_guest);
         // Shown only while a guest runs: SandFly's direct touch area is this view while it is shown.
         boolean running = state == GuestService.State.RUNNING;
-        guest.setVisibility(running ? android.view.View.VISIBLE : android.view.View.GONE);
+        guest.setVisibility(running || goldfishSmokeTest ? android.view.View.VISIBLE : android.view.View.GONE);
         fullScreen(running);
         if (running) guest.requestFocus();
         else if (menu != null) menu.dismiss();
