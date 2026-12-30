@@ -64,6 +64,20 @@ checks = {
         and "GuestView ANativeWindow attached" in emulator_smoke
         and "Renderer shutdown completed" in emulator_smoke
     ),
+    "foreground-service compatibility smoke test is debug-only and does not start a guest": (
+        "FLAG_DEBUGGABLE" in main_activity
+        and "GuestService.ACTION_COMPATIBILITY_SMOKE" in main_activity
+        and "ACTION_COMPATIBILITY_SMOKE.equals(action)" in guest_service
+        and "startForeground(1, notification(), foregroundServiceType())" in guest_service
+        and "FGS_COMPATIBILITY_START=PASS" in guest_service
+        and "stopSelf(startId)" in guest_service
+    ),
+    "emulator smoke script verifies foreground-service start and stop": (
+        "FOREGROUND_SERVICE_SMOKE" in emulator_smoke
+        and "FGS_COMPATIBILITY_START=PASS" in emulator_smoke
+        and "FGS_COMPATIBILITY_STOP=PASS" in emulator_smoke
+        and "EXPECTED_EMULATOR_API" in emulator_smoke
+    ),
     "host and guest Android compatibility is documented separately": (
         "Host Android" in compatibility_doc and "Guest Android" in compatibility_doc
         and "Minimum host API: **31 (Android 12)**" in compatibility_doc
