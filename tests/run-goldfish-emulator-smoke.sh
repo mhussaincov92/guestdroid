@@ -41,18 +41,21 @@ adb shell am start -W -n "$package/.MainActivity" -a "$action"
 attempt=0
 logs=""
 while [ "$attempt" -lt 45 ]; do
-    logs=$(adb logcat -d -s GuestDroidGoldfishSmoke:I GuestDroidGoldfish:I)
-    if printf '%s\n' "$logs" | grep -q 'STOP=PASS'; then
+    marker_logs=$(adb logcat -d -s GuestDroidGoldfishSmoke:I)
+    if printf '%s\n' "$marker_logs" | grep -q 'STOP=PASS'; then
         break
     fi
-    if printf '%s\n' "$logs" | grep -q 'RESULT=FAIL'; then
+    if printf '%s\n' "$marker_logs" | grep -q 'RESULT=FAIL'; then
         break
     fi
     attempt=$((attempt + 1))
     sleep 1
 done
 
-printf '%s\n' "$logs"
+# Capture all Android log tags once the test has completed so AOSP EGL and
+# RenderServer startup diagnostics are not lost by filtering only our JNI tags.
+logs=$(adb logcat -d -v brief)
+printf '%s\n' "$logs" | grep -E 'GuestDroidGoldfishSmoke|Goldfish|OpenGL|EGL|RenderServer|FrameBuffer|RenderThread|HostConnection|TcpStream|GuestDroid' || true
 printf '%s\n' "$logs" | grep -q 'RESULT=PASS_ATTACH' || {
     echo "Goldfish host renderer did not attach to the emulator Surface." >&2
     exit 1
