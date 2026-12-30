@@ -143,13 +143,7 @@ jobs:
           profile: pixel_5
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader
           disable-animations: true
-          script: |
-            if [ -s build/guestdroid.apk ]; then
-              apk=build/guestdroid.apk
-            else
-              apk=build/guestdroid-unsigned.apk
-            fi
-            sh tests/run-goldfish-emulator-smoke.sh "$apk"
+          script: sh tests/run-goldfish-emulator-smoke.sh "$(test -s build/guestdroid.apk && echo build/guestdroid.apk || echo build/guestdroid-unsigned.apk)"
 
       - name: Upload persistently signed APK artifact
         if: ${{ env.GUESTDROID_SIGNING_ENABLED == 'true' }}
