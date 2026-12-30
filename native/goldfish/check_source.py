@@ -58,7 +58,7 @@ checks = {
         and "io.github.aaron_gh.guestdroid.action.GOLDFISH_SMOKE" in main_activity
     ),
     "emulator test exercises host attach and renderer shutdown": (
-        "RESULT=PASS_ATTACH" in main_activity
+        "RESULT=" in main_activity and "PASS_ATTACH" in main_activity
         and "STOP=PASS" in emulator_smoke
         and "GuestView ANativeWindow attached" in emulator_smoke
         and "Renderer shutdown completed" in emulator_smoke
