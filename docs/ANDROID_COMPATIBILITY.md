@@ -30,7 +30,7 @@ The SwiftShader attempt reached GuestDroid's renderer and reported GL_OES_EGL_im
 
 ### Android 12 service lifecycle needs its own check
 
-The manifest declares GuestService with the specialUse foreground-service type. Android added that type in API 34. The API 31 matrix lane must therefore test more than Activity launch and EGL surface creation: it should also verify that GuestDroid can start and stop its guest service on Android 12. The current renderer smoke test does not start a guest or exercise that service lifecycle. Do not treat a passing surface test as complete API 31 app validation.
+The manifest declares GuestService with the specialUse foreground-service type. Android added that type in API 34. The emulator smoke test now has a separate debug-only action that starts GuestService with the exact same foreground-service type flags as normal operation, verifies foreground promotion, and immediately stops it without starting a guest or touching an installed guest image. The test is parameterised with EXPECTED_EMULATOR_API, so an API 31 matrix lane can exercise this service lifecycle on Android 12 as well as newer platform lanes. Do not treat a passing surface test as complete API 31 app validation until that lane passes.
 
 ### Recommended host emulator matrix
 
