@@ -140,6 +140,10 @@ checks = {
     "host POSIX thread helper preserves pointer-width exit status": "intptr_t ret = reinterpret_cast<intptr_t>(retval);" in os_thread_unix and "reinterpret_cast<void *>(static_cast<intptr_t>(self->Main()))" in os_thread_unix and "self->m_exitStatus = static_cast<int>(reinterpret_cast<intptr_t>(ret));" in os_thread_unix and "*exitStatus = static_cast<int>(ret);" in os_thread_unix,
     "renderer shutdown connection uses loopback": 'stream->connect("127.0.0.1", s_renderPort)' in renderer_api and 'stream->connect("localhost", s_renderPort)' not in renderer_api,
     "renderer start failures release framebuffer": "FrameBuffer::finalize();" in renderer_api and "if (!s_renderThread->start())" in renderer_api,
+    "renderer startup identifies listener and thread failures in Android logcat": (
+        'LOGE("Goldfish startup stage: RenderServer::create failed' in renderer_api
+        and 'LOGE("Goldfish startup stage: RenderServer thread failed' in renderer_api
+    ),
     "renderer shutdown closes its dummy client": "delete dummy;" in renderer_api,
     "renderer server frees exit client socket": "m_exiting = true;\n            delete stream;" in renderer_server,
     "renderer owns and closes listening socket": "~RenderServer();" in renderer_server_header and "delete m_listenSock;" in renderer_server,
