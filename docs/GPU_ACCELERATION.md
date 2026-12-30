@@ -1,5 +1,7 @@
 # GuestDroid GPU acceleration: research and design
 
+Host-versus-guest Android version limits and the planned emulator test matrix are tracked in [ANDROID_COMPATIBILITY.md](ANDROID_COMPATIBILITY.md).
+
 ## Current implementation
 
 GuestDroid currently has two software-rendering stages:
