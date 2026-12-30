@@ -23,10 +23,14 @@ The Android Emulator smoke test currently runs one host image:
 
 - Android **API 35** (Android 15).
 - x86_64 Google APIs emulator.
-- SwiftShader graphics.
+- Host-GPU graphics mode (the previous SwiftShader lane booted and installed the app but did not expose the EGL/GLES image extensions required by the Goldfish server).
 - ARM64 GuestDroid APK loaded through the emulator's ARM64 native bridge.
 
-This verifies the app and native library on that emulator configuration. It does not yet establish compatibility with all host API levels or with real manufacturer GPU drivers.
+The SwiftShader attempt reached GuestDroid's renderer and reported GL_OES_EGL_image=0 and EGL_KHR_gl_texture_2D_image=0 from the EGL interface visible to the app. CI is now trying the emulator's host-GPU backend rather than weakening the renderer's extension checks. This still does not establish compatibility with all host API levels or with real manufacturer GPU drivers.
+
+### Android 12 service lifecycle needs its own check
+
+The manifest declares GuestService with the specialUse foreground-service type. Android added that type in API 34. The API 31 matrix lane must therefore test more than Activity launch and EGL surface creation: it should also verify that GuestDroid can start and stop its guest service on Android 12. The current renderer smoke test does not start a guest or exercise that service lifecycle. Do not treat a passing surface test as complete API 31 app validation.
 
 ### Recommended host emulator matrix
 

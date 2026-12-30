@@ -76,11 +76,11 @@ checks = {
     "Goldfish guest library injection is documented as Android 7-only": (
         "64-bit Android 7.0 (API 24) and Android 7.1 (API 25)" in compatibility_doc
     ),
-    "CI runs the ARM64 package on an API 35 x86_64 emulator": (
+    "CI runs the ARM64 package on an API 35 x86_64 host-GPU emulator": (
         "reactivecircus/android-emulator-runner@v2.38.0" in emulator_workflow
         and "api-level: 35" in emulator_workflow
         and "arch: x86_64" in emulator_workflow
-        and "-gpu swiftshader" in emulator_workflow
+        and "-gpu host" in emulator_workflow
     ),
     "software presenter dynamically loads the optional Goldfish renderer": (
         'dlopen("libguestdroid_goldfish_host.so", RTLD_NOW | RTLD_LOCAL)' in gdhost

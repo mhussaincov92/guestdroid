@@ -1,5 +1,12 @@
 # GuestDroid GPU acceleration: research and design
 
+## Android Emulator result (30 December 2026)
+
+The API 35 x86_64 Google APIs emulator booted, installed the ARM64 test APK through its native bridge, and launched GuestDroid. The Goldfish host server then rejected the graphics stack because the EGL/GLES extension set visible to the app did not include GL_OES_EGL_image or EGL_KHR_gl_texture_2D_image. The startup log reported both capability checks as zero.
+
+The SwiftShader run therefore proves app installation and the native-window test path up to EGL capability validation, but it does not prove host-renderer startup. The CI smoke test is being changed to try the emulator's host-GPU backend. The required extension checks remain strict; they must not be disabled just to make an emulator lane pass.
+
+
 Host-versus-guest Android version limits and the planned emulator test matrix are tracked in [ANDROID_COMPATIBILITY.md](ANDROID_COMPATIBILITY.md).
 
 ## Current implementation
