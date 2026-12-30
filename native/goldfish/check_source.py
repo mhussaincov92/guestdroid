@@ -101,7 +101,7 @@ checks = {
         "api-level: 31" in emulator_workflow
         and "EXPECTED_EMULATOR_API: '31'" in emulator_workflow
         and "tests/run-android-host-compat-smoke.sh" in emulator_workflow
-        and "ACTION_COMPATIBILITY_SMOKE" in android_host_compat_smoke
+        and "FOREGROUND_SERVICE_SMOKE" in android_host_compat_smoke
         and "FGS_COMPATIBILITY_START=PASS" in android_host_compat_smoke
         and "FGS_COMPATIBILITY_STOP=PASS" in android_host_compat_smoke
         and "am force-stop" in android_host_compat_smoke
