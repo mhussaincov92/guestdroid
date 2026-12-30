@@ -13,6 +13,9 @@ guest_service = (repo_root / "app/java/io/github/aaron_gh/guestdroid/GuestServic
 prepare_rootfs = (repo_root / "tools/prepare-rootfs.sh").read_text()
 goldfish_rootfs_helper = (repo_root / "tools/configure-goldfish-rootfs.sh").read_text()
 apk_build = (repo_root / "tools/build-apk.sh").read_text()
+emulator_smoke = (repo_root / "tests/run-goldfish-emulator-smoke.sh").read_text()
+emulator_workflow = (repo_root / ".github/workflows/android-build.yml").read_text()
+main_activity = (repo_root / "app/java/io/github/aaron_gh/guestdroid/MainActivity.java").read_text()
 guest_codec_build = (repo_root / "native/goldfish/build-codecs.sh").read_text()
 host_renderer_build = (repo_root / "native/goldfish/build-host-renderer.sh").read_text()
 goldfish_bridge = (repo_root / "native/goldfish/android/GoldfishRendererBridge.cpp").read_text()
@@ -50,6 +53,22 @@ gles2_encoder = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.cpp"
 gles2_header = (root / "tools/emulator/opengl/system/GLESv2_enc/GL2Encoder.h").read_text()
 
 checks = {
+    "emulator renderer test intent is restricted to debuggable builds": (
+        "FLAG_DEBUGGABLE" in main_activity
+        and "io.github.aaron_gh.guestdroid.action.GOLDFISH_SMOKE" in main_activity
+    ),
+    "emulator test exercises host attach and renderer shutdown": (
+        "RESULT=PASS_ATTACH" in main_activity
+        and "STOP=PASS" in emulator_smoke
+        and "GuestView ANativeWindow attached" in emulator_smoke
+        and "Renderer shutdown completed" in emulator_smoke
+    ),
+    "CI runs the ARM64 package on an API 35 x86_64 emulator": (
+        "reactivecircus/android-emulator-runner@v2.38.0" in emulator_workflow
+        and "api-level: 35" in emulator_workflow
+        and "arch: x86_64" in emulator_workflow
+        and "-gpu swiftshader" in emulator_workflow
+    ),
     "software presenter dynamically loads the optional Goldfish renderer": (
         'dlopen("libguestdroid_goldfish_host.so", RTLD_NOW | RTLD_LOCAL)' in gdhost
         and "dlsym(handle, \"guestdroid_goldfish_prepare\")" in gdhost
