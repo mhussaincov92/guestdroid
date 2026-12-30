@@ -765,11 +765,13 @@ def patch_renderer_api(path: Path) -> None:
     s_renderThread->start();"""
     new_startup = """    s_renderThread = RenderServer::create(portNum);
     if (!s_renderThread) {
+        LOGE("Goldfish startup stage: RenderServer::create failed to listen on 127.0.0.1:%d", portNum);
         FrameBuffer::finalize();
         return false;
     }
 
     if (!s_renderThread->start()) {
+        LOGE("Goldfish startup stage: RenderServer thread failed to start");
         delete s_renderThread;
         s_renderThread = NULL;
         FrameBuffer::finalize();
