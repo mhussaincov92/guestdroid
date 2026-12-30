@@ -127,6 +127,30 @@ jobs:
             sha256sum build/guestdroid-unsigned.apk
           fi
 
+      - name: Enable KVM for Android Emulator
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Exercise Goldfish host renderer in Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader
+          disable-animations: true
+          script: |
+            if [ -s build/guestdroid.apk ]; then
+              apk=build/guestdroid.apk
+            else
+              apk=build/guestdroid-unsigned.apk
+            fi
+            sh tests/run-goldfish-emulator-smoke.sh "$apk"
+
       - name: Upload persistently signed APK artifact
         if: ${{ env.GUESTDROID_SIGNING_ENABLED == 'true' }}
         uses: actions/upload-artifact@v4
